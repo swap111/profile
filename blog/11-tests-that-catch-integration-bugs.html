@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#11 Tests That Actually Catch Integration Bugs: A SoC64 Case Study · SwapnaLoka Blog</title>
+<meta name="description" content="The AI engine&#x27;s own testbench was green. The SoC directed test of the same CSRs was green too. Then the CPU wrote CTRL, CFG0 and TARGET and read back zero. Between mid-May an…">
+<meta property="og:title" content="#11 Tests That Actually Catch Integration Bugs: A SoC64 Case Study · SwapnaLoka Blog">
+<meta property="og:description" content="The AI engine&#x27;s own testbench was green. The SoC directed test of the same CSRs was green too. Then the CPU wrote CTRL, CFG0 and TARGET and read back zero. Between mid-May an…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/11-tests-that-catch-integration-bugs.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/11-tests-that-catch-integration-bugs.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #11</p>
+    <p class="post__series">Sweat To Register To Reality · #11</p>
+    <h1>Tests That Actually Catch Integration Bugs: A SoC64 Case Study</h1>
+    <p class="post__meta">SoC Verification / Regression Strategy · Intermediate · 9 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="01-soc-bringup-directed-tests.html">01 Directed-test bring-up</a> · <a href="02-axi-ahb-lane-bug-debug.html">02 AXI-AHB lane bug</a> · <a href="03-false-pass-testbench-lessons.html">03 False-pass testbench lessons</a> · <a href="22-rtl-vs-tb-vs-bridge-triage.html">22 RTL vs TB vs bridge triage</a> · 84 AXI-AHB slot matrix · 112 DMA DRAM enable gate negative · 50 Thirty-one directed tests</p>
+<h2>Hook</h2>
+<p>The AI engine's own testbench was green. The SoC directed test of the same CSRs was green too. Then the CPU wrote <code>CTRL</code>, <code>CFG0</code> and <code>TARGET</code> and read back zero.
+Between mid-May and mid-July 2026, almost every real bug we fixed in the SoC64 bring-up sat on a seam: interconnect, bridge, slave strobe, core handshake, or build flow. None of them sat inside an IP block.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> block-level and "directed" tests passed while CPU-driven traffic failed. The tests bypassed the path where the bugs lived.</li>
+<li><strong>Root cause:</strong> the bugs were in the joins: AXI routing under decoupled AW/W timing, GPIO and AHB decode for 8-byte-aligned CPU stores, a 64-to-32 bridge that ignored <code>wstrb</code>, a core that did not present AW and W together, and a stale boot ROM image.</li>
+<li><strong>Fix:</strong> tests that cross each seam through the real master port, with an exact expectation per slot. Add a route monitor that <code>$fatal</code>s when the RTL decode disagrees with the TB's model of the map. Add negative tests that must see an error.</li>
+<li><strong>Result:</strong> the archived Simple RISC-V tree carries 31 directed tests (18 base and 13 xAI). The CVA6-based tree carries 82, auto-discovered from <code>testcases/directed/tc_*.svh</code>.</li>
+</ul>
+<h2>Context</h2>
+<p>SoC64 puts a 64-bit RISC-V core on an AXI interconnect with 16 slots. Slots 0 to 5 are boot ROM, CLINT, PLIC, LPDDR5 DRAM, UART and GPIO. Slots 6 to 14 are reserved windows that must answer <code>SLVERR</code>. Slot 15 is an AXI-to-AHB bridge into <code>ahb_interconnect_16</code>, whose 16 AHB slots hold the AHB UART, GPIO, LPDDR5 and DMA CSRs, and (with <code>XAI_VISION=1</code>) the vision and AI engine blocks.</p>
+<p>Each arrow in that picture is a place where two teams' assumptions meet. The IP benches test the boxes. The directed SoC tests are supposed to test the arrows.</p>
+<p><strong>Figure 1: The seams that produced real bugs.</strong></p>
+<figure class="diagram"><a href="fig/11_tests_that_catch_integration_bugs_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/11_tests_that_catch_integration_bugs_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p><strong>Auto-discovery keeps the list honest.</strong> <code>scripts/list_directed_regress_tests.py</code> turns every <code>tc_*.svh</code> into an upper-case name, and <code>directed-regress</code> runs each one as <code>TESTCASE=TESTCASE_&lt;NAME&gt;</code>. In the archived tree the script skips <code>tc_xai*</code>. Those 13 run through a separate <code>xai-directed-regress</code> target with <code>XAI_VISION=1</code>. In the CVA6-based tree the script lists all 82.</p>
+<p><strong>The slot matrix gives every slot an exact expectation.</strong> <code>tc_axi_ahb_slot_matrix.svh</code> makes five probes per slot through the core's AXI port:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Region</th>
+<th>Probe</th>
+<th>Expected</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AXI slot 0 (boot ROM)</td>
+<td>read <code>0x0 + i*8</code></td>
+<td><code>OKAY</code>, data non-zero and not X</td>
+</tr>
+<tr>
+<td>AXI slot 1 (CLINT)</td>
+<td>write/read MSIP window <code>0x4000 + i*8</code></td>
+<td><code>OKAY</code>, bit 0 round-trips</td>
+</tr>
+<tr>
+<td>AXI slot 2 (PLIC)</td>
+<td>write/read priority <code>0x0C00_0000 + (i+1)*4</code></td>
+<td><code>OKAY</code>, value round-trips</td>
+</tr>
+<tr>
+<td>AXI slot 3 (DRAM)</td>
+<td>write/read <code>0x8000_0000 + i*8</code> after init</td>
+<td>64-bit value round-trips</td>
+</tr>
+<tr>
+<td>AXI slots 4, 5 (UART, GPIO)</td>
+<td>byte patterns (GPIO OE written first)</td>
+<td>low byte round-trips</td>
+</tr>
+<tr>
+<td>AXI slots 6-14</td>
+<td><code>0x9000_3000 + (slot-6)*0x1000 + i*8</code></td>
+<td><code>SLVERR</code> on write and read, read data zero</td>
+</tr>
+<tr>
+<td>AXI slot 15 to AHB slots 0-15</td>
+<td><code>0xA000_0000 + slot*0x1000 + i*8</code></td>
+<td><code>OKAY</code> on slots 1-4, <code>SLVERR</code> elsewhere, plus decoded <code>last_sel_idx_q == slot</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The last row matters most. The test checks the response, and it also checks which AHB slave the interconnect selected. It reads the sticky <code>last_sel_idx_q</code>, because <code>HADDR</code> and the live select are only valid during the address phase.</p>
+<p><strong>The route monitor catches disagreements as they happen.</strong> <code>tb_asic_top.sv</code> watches every AW and AR handshake. It computes the expected slot from the TB's copy of the map (<code>tb_axi_slot_by_addr</code>) and compares it with the slot that actually handshook:</p>
+<pre><code class="language-systemverilog">if (aw_hs_count &gt; 1)
+  $fatal(1, &quot;[FAIL] AW routed to multiple AXI slots: addr=0x%016x hs_count=%0d&quot;, ...);
+if (exp_aw_slot &gt;= 1 &amp;&amp; exp_aw_slot &lt;= 15 &amp;&amp; aw_hs_slot != exp_aw_slot)
+  $fatal(1, &quot;[FAIL] AW route mismatch: addr=0x%016x exp_slot=%0d got_slot=%0d&quot;, ...);
+</code></pre>
+<p><code>+VERBOSE_AXI_MON</code> prints every routed transaction. The cost of a decode mismatch drops from a hang in a 7,000,000-cycle CPU run (<code>CPU_REGRESS_CYCLES ?= 7000000</code>) to a fatal on the first bad handshake.</p>
+<p><strong>Negative tests prove the guard exists.</strong> <code>tc_dma_dram_enable_gate.svh</code> starts a DMA into DRAM before LPDDR5 init and requires <code>DONE|ERR_DRAM</code> (<code>0x12</code>). It then runs <code>lpddr5_behav_init()</code>, repeats the same transfer and requires a clean <code>DONE</code> (<code>0x2</code>). <code>tc_dma_addr_err.svh</code> uses a boot-ROM source and requires <code>DONE|ERR_ADDR</code> (<code>0xA</code>) with the destination unchanged.</p>
+<p><strong>Figure 2: Directed test mix in the archived tree (31 tests).</strong></p>
+<figure class="diagram"><a href="fig/11_tests_that_catch_integration_bugs_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/11_tests_that_catch_integration_bugs_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>The git history of the bring-up reads like a list of seams:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Date (2026)</th>
+<th>Symptom</th>
+<th>Seam</th>
+<th>What the fix did</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>14 May</td>
+<td>Transactions reaching the wrong target under decoupled timing</td>
+<td>AXI interconnect, W/B/R routing</td>
+<td>Latch the AW/AR-selected slot for W, B and R. Stop default address fan-out to unselected slaves. Add the route monitors</td>
+</tr>
+<tr>
+<td>21 May</td>
+<td>GPIO registers wrong from the CPU, right from the TB</td>
+<td>8-byte-aligned CPU stores into <code>gpio.sv</code></td>
+<td>Decode DATA/OE/IN from <code>awaddr</code> plus the lowest <code>wstrb</code> lane. Keep explicit byte addresses for directed writes</td>
+</tr>
+<tr>
+<td>25 May</td>
+<td>CPU <code>ahb_uart_gpio_slots</code> failing</td>
+<td>Build flow</td>
+<td>Stage the boot ROM explicitly in <code>simulate</code> and <code>run-cpu-only</code></td>
+</tr>
+<tr>
+<td>26 May</td>
+<td>CPU readback of AI CSRs is zero, directed test passes</td>
+<td>Bridge <code>wstrb</code> and slave strobe</td>
+<td>Reconstruct the write lane from <code>wstrb</code>, mux reads by <code>addr[2]</code>, register the slave strobe (see <a href="02-axi-ahb-lane-bug-debug.html">02</a>)</td>
+</tr>
+<tr>
+<td>17 Jun</td>
+<td>CPU writes on the AHB path show zero</td>
+<td>Core handshake</td>
+<td>Assert AXI AW and W together in <code>simple_riscv_core</code></td>
+</tr>
+<tr>
+<td>14 Jul</td>
+<td>CLINT directed hangs (CVA6 tree)</td>
+<td>Orphan AW after held writes</td>
+<td>Require AW+W together in the CLINT interface. Align crossbar IDs with stock Ariane</td>
+</tr>
+</tbody>
+</table></div>
+<p>The 26 May bug is the one that changed how we write tests. <code>INTEGRATION.md</code> recorded it plainly: the CSR checks "pass in the directed testcase (which uses a direct AHB BFM) but fail in the CPU testcase (which goes through the full bus path)". The directed test was correct and still useless for this bug, because it never crossed the bridge. After the fix, the TB's <code>xai_ai_csr_write</code> goes through the core AXI port with lane-aware strobes, the same way the CPU does.</p>
+<p>The 21 May bug shows the other half of the lesson. The directed GPIO test used explicit byte addresses, and the CPU's compiler emitted 8-byte-aligned stores with strobes. Same register, two access shapes. Only one of them had been tested.</p>
+<p><strong>Figure 3: Which test found which seam.</strong></p>
+<figure class="diagram"><a href="fig/11_tests_that_catch_integration_bugs_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/11_tests_that_catch_integration_bugs_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>xAI CSR directed access</td>
+<td>Direct AHB BFM on the slave</td>
+<td>Core AXI master port, lane-aware <code>wstrb</code></td>
+</tr>
+<tr>
+<td>Routing visibility</td>
+<td>Hang or wrong data later</td>
+<td><code>$fatal</code> on multi-slot handshake or route mismatch</td>
+</tr>
+<tr>
+<td>AHB decode check</td>
+<td>Response code only</td>
+<td>Response code plus <code>last_sel_idx_q == slot</code></td>
+</tr>
+<tr>
+<td>Reserved slots</td>
+<td>Untested</td>
+<td>Must return <code>SLVERR</code> and zero data</td>
+</tr>
+<tr>
+<td>DMA safety rules</td>
+<td>Happy path only</td>
+<td>Negative tests require <code>ERR_DRAM</code> / <code>ERR_ADDR</code></td>
+</tr>
+<tr>
+<td>Test inventory</td>
+<td>Hand-maintained list</td>
+<td><code>list_directed_regress_tests.py</code> over <code>tc_*.svh</code></td>
+</tr>
+<tr>
+<td>Known untested seam</td>
+<td>Not listed</td>
+<td><code>OPEN_TASKS.md</code>: "wire xAI completion to PLIC to handler (Phase 2)"</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: The seam checklist we now apply to any new block.</strong></p>
+<figure class="diagram"><a href="fig/11_tests_that_catch_integration_bugs_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/11_tests_that_catch_integration_bugs_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>Archived tree, from <code>SoC64/Archive/Simple_RISCV_System</code>:</p>
+<pre><code class="language-bash">python3 scripts/list_directed_regress_tests.py          # 18 base names
+make -C ASIC_RTL simulate-directed-only TESTCASE=TESTCASE_AXI_AHB_SLOT_MATRIX \
+  SIM_PLUSARGS=&quot;+VERBOSE_AXI_MON&quot;
+make -C ASIC_RTL directed-regress
+</code></pre>
+<p>CVA6-based tree, from <code>SoC64/Advanced_RISCV_System/soc</code>:</p>
+<pre><code class="language-bash">make list-directed-tests
+make simulate-directed-only TESTCASE=TESTCASE_DMA_DRAM_ENABLE_GATE
+make directed-regress
+</code></pre>
+<ul>
+<li>[ ] Every new slot gets a probe whose expected response and data are exact, including <code>SLVERR</code> for holes.</li>
+<li>[ ] Every mixed-width register path gets one probe at <code>addr[2] = 0</code> and one at <code>addr[2] = 1</code>.</li>
+<li>[ ] At least one directed test per block goes through the real master port, and one CPU test uses compiled stores.</li>
+<li>[ ] Every safety rule (DRAM gate, region limits, ROM blocking) has a test that must see the error bit.</li>
+<li>[ ] Multi-iteration tests (<code>N_GPIO_ITERS = 10</code> in <code>tc_gpio_control</code>) for sticky state and counters.</li>
+<li>[ ] Keep a written list of seams you do not test yet.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li><strong>Integration bugs live in the joins.</strong> In this bring-up, every fix in the table above touched an interconnect, a bridge, a slave interface, a core handshake or the build flow.</li>
+<li><strong>A test that bypasses the seam cannot find the seam's bug.</strong> The direct-BFM CSR test was right and irrelevant to the bridge bug.</li>
+<li><strong>Test the access shape, not just the address.</strong> The same GPIO register failed for 8-byte-aligned stores with strobes and passed for byte addresses.</li>
+<li><strong>Expect exact outcomes everywhere, including holes.</strong> <code>SLVERR</code> with zero data for reserved slots, and the selected AHB index for every probe.</li>
+<li><strong>A monitor that fails fast is worth more than a long run.</strong> One <code>$fatal</code> on the first mismatched handshake beats a 7M-cycle timeout.</li>
+<li><strong>Negative tests prove the guard is wired.</strong> A DMA gate that is never refused in a test may not be there.</li>
+<li><strong>Write down the seams you have not tested.</strong> AI done to PLIC is one of them here, and it is on the list.</li>
+</ol>
+<h2>CTA</h2>
+<p>List your last five integration bugs. For each one, name the seam and the test that would have failed before the fix. If the test goes through a BFM sitting on the slave, it does not cross that seam.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="10-ucode-loaded-vs-real-ucode.html"><small>← #10</small>Ucode Loaded vs Real Ucode: The Gap Between Ready and Correct</a><a class="next" href="12-register-offset-change-management.html"><small>#12 →</small>Register Offset Change Management: Keeping SW, TB, and Docs Aligned</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

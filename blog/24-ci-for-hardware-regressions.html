@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#24 CI for Hardware Regressions: Azure Pipelines on Real Verilator · SwapnaLoka Blog</title>
+<meta name="description" content="Our first Azure pipeline for the SoC went in on 27 May 2026. The same day it needed three fixes, and none of them was about RTL: the Ubuntu 22.04 Verilator package was 4.038 and re…">
+<meta property="og:title" content="#24 CI for Hardware Regressions: Azure Pipelines on Real Verilator · SwapnaLoka Blog">
+<meta property="og:description" content="Our first Azure pipeline for the SoC went in on 27 May 2026. The same day it needed three fixes, and none of them was about RTL: the Ubuntu 22.04 Verilator package was 4.038 and re…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/24-ci-for-hardware-regressions.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/24-ci-for-hardware-regressions.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #24</p>
+    <p class="post__series">Sweat To Register To Reality · #24</p>
+    <h1>CI for Hardware Regressions: Azure Pipelines on Real Verilator</h1>
+    <p class="post__meta">CI/CD for Hardware / Verification Infrastructure · Intermediate · 10 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="17-regression-summary-signal-to-noise.html">17 Regression summary</a> · <a href="20-fast-sim-parameterization-tradeoffs.html">20 Fast-sim parameterization</a> · <a href="23-reproducible-debug-loops.html">23 Reproducible debug loops</a> · 51 Verilator 5 CI gate · 132 Azure dual-job PR CI · 136 CRLF normalize on Linux agents · 139 continue-on-error CI policy</p>
+<h2>Hook</h2>
+<p>Our first Azure pipeline for the SoC went in on 27 May 2026. The same day it needed three fixes, and none of them was about RTL: the Ubuntu 22.04 Verilator package was 4.038 and rejected <code>--timing</code>, shell scripts checked out with Windows line endings, and the RISC-V compiler was not on the PATH.
+Hardware CI fails first on the toolchain. Plan for that.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> regressions that only run on developers' Windows/MSYS2 machines drift: different tools, uncommitted files, nobody runs the full list.</li>
+<li><strong>Root cause:</strong> a Verilator <code>--timing</code> testbench needs Verilator 5; agents, line endings and compiler paths differ from the laptop.</li>
+<li><strong>Fix:</strong> a pipeline that provisions tools with one script, refuses anything but Verilator 5.x, normalizes line endings, runs the same <code>make</code> targets developers run, and fails on <code>OVERALL: FAIL</code> in the summaries.</li>
+<li><strong>Result:</strong> PR runs gate on a regression, scheduled runs cover the full profile, and logs are published on every run, pass or fail.</li>
+</ul>
+<h2>Context</h2>
+<p><code>azure-pipelines.yml</code> sits at the root of the soc-platform repo. From May to September 2026 it ran the simple-core SoC64-M SoC (<code>asic_top</code>). Since 23 Sep 2026 that tree is archived and the pipeline runs only the CVA6-based SoC64-A SoC. The structure stayed the same; the targets got new names.</p>
+<p><strong>Figure 1: The current pipeline.</strong></p>
+<figure class="diagram"><a href="fig/24_ci_for_hardware_regressions_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/24_ci_for_hardware_regressions_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p>Every job follows the same five steps. The tool step is the one that saved us the most time:</p>
+<pre><code class="language-yaml">- bash: |
+    set -euo pipefail
+    &quot;$(SOC_ROOT)/soc/scripts/provision_ci_tools.sh&quot; --verilator
+    verilator --version 2&gt;&amp;1 | grep -qE 'Verilator 5\.' || {
+      echo &quot;##[error]Verilator 5.x required (Makefile uses --timing). Use ubuntu-24.04 or newer.&quot;
+      exit 1
+    }
+</code></pre>
+<p><code>provision_ci_tools.sh</code> installs <code>make g++ python3 curl ca-certificates</code> plus <code>verilator gcc-riscv64-unknown-elf</code> from apt, with optional <code>--coverage</code> (lcov) and <code>--oss-backend</code> (yosys, opensta) profiles, and prints the tool versions. The pool comment records why the image matters: "jammy apt ships 4.038; noble ships 5.020".</p>
+<p>The gate step reads the summaries written by <code>regress_summary.py</code>:</p>
+<pre><code class="language-bash">for f in artifacts/*_regress_summary.txt; do
+  cat &quot;$f&quot;
+  if grep -q 'OVERALL: FAIL' &quot;$f&quot;; then fail=1; fi
+done
+if [ ! -f artifacts/directed_mini_regress_summary.txt ] &amp;&amp; [ ! -f artifacts/cpu_mini_regress_summary.txt ]; then
+  echo &quot;##[error]No mini-regress summary files under soc/artifacts/&quot;; exit 1
+fi
+exit $fail
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Simple-core era (May-Sep 2026)</th>
+<th>Current</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Agent</td>
+<td><code>ubuntu-24.04</code> (after day 1)</td>
+<td><code>ubuntu-24.04</code></td>
+</tr>
+<tr>
+<td>Tools</td>
+<td>apt Verilator + apt RISC-V GCC via <code>provision_ci_tools.sh</code></td>
+<td>same script under <code>soc/scripts/</code></td>
+</tr>
+<tr>
+<td>PR build</td>
+<td><code>make compile</code> in <code>ASIC_RTL/</code></td>
+<td><code>make compile SOC64_MINIMAL_SOC=1</code> in <code>soc/</code></td>
+</tr>
+<tr>
+<td>PR regress</td>
+<td><code>directed-regress</code> (continue on error) + full <code>cpu-regress</code> (always runs)</td>
+<td><code>mini-regress</code></td>
+</tr>
+<tr>
+<td>Scheduled</td>
+<td>full <code>cpu-regress</code>, daily 02:00</td>
+<td><code>full-regress</code>, <code>XAI_VISION=1</code>, every 2nd day 03:00</td>
+</tr>
+<tr>
+<td>Gate</td>
+<td><code>grep 'OVERALL: FAIL'</code></td>
+<td>same, plus "summary missing" is an error</td>
+</tr>
+<tr>
+<td>Extras</td>
+<td>optional coverage job, optional completion webhook</td>
+<td><code>EMAIL_NOTIFY_WEBHOOK_URL</code> variable kept, empty</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 2: One PR job, step by step.</strong></p>
+<figure class="diagram"><a href="fig/24_ci_for_hardware_regressions_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/24_ci_for_hardware_regressions_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>The commit history of <code>azure-pipelines.yml</code> is a short course in hardware CI.</p>
+<ul>
+<li><strong>27 May, first version:</strong> <code>ubuntu-22.04</code>, Verilator from apt, the xPack RISC-V GCC downloaded from GitHub, <code>directed-regress</code> + <code>cpu-regress-fast</code> on PRs, full <code>cpu-regress</code> nightly.</li>
+<li><strong>27 May, two fixes later:</strong> the compiler PATH for the install and build steps, then "Verilator 5 on ubuntu-24.04 and LF shell scripts". The commit message: "jammy ships Verilator 4.038 which rejects --timing; noble has 5.020. Normalize CRLF scripts for Linux bash and enforce Verilator 5.x at install." A <code>.gitattributes</code> came in the same commit.</li>
+<li><strong>28 May:</strong> apt <code>gcc-riscv64-unknown-elf</code> replaced the xPack download. The directed step got <code>continueOnError</code> and the CPU step <code>condition: always()</code>, so a directed failure no longer hid the CPU results. PR CI switched from <code>cpu-regress-fast</code> to the full <code>cpu-regress</code>. An optional completion webhook posted <code>cpuOverall</code>/<code>directedOverall</code> parsed from the summaries. An optional coverage job appeared and, the same day, learned to write <code>status=NO_DAT_FILES</code> or <code>status=EMPTY_INFO</code> instead of failing when Verilator produced no coverage data.</li>
+<li><strong>29 May:</strong> the install commands moved into the shared <code>provision_ci_tools.sh</code>.</li>
+<li><strong>17 Jun:</strong> CI jobs for the CVA6-based SoC were added.</li>
+<li><strong>23 Sep:</strong> the simple-core tree was archived "so Advanced has no CI or tool dependency".</li>
+</ul>
+<p><strong>Figure 3: Day-one failures and their guards.</strong></p>
+<figure class="diagram"><a href="fig/24_ci_for_hardware_regressions_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/24_ci_for_hardware_regressions_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Without CI</th>
+<th>With CI</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Regressions run when someone remembers</td>
+<td>Every push and PR to master/main</td>
+</tr>
+<tr>
+<td>Tool version = whatever is on the laptop</td>
+<td>Verilator 5.x enforced; versions printed in every run</td>
+</tr>
+<tr>
+<td>Windows line endings break Linux runs</td>
+<td>Normalized in the pipeline and by <code>.gitattributes</code></td>
+</tr>
+<tr>
+<td>Results in a local terminal</td>
+<td>Logs and summaries published as pipeline artifacts on every outcome</td>
+</tr>
+<tr>
+<td>"Fast" subset in the gate</td>
+<td>Full CPU list in the PR gate from 28 May; full profile on a schedule</td>
+</tr>
+</tbody>
+</table></div>
+<p>Not in the pipeline file today: FPGA bitstream builds, hardware-in-the-loop runs over JTAG, and waveform dumps (<code>SIM_PLUSARGS</code> is <code>+NO_VCD</code>).</p>
+<p><strong>Figure 4: Which run answers which question.</strong></p>
+<figure class="diagram"><a href="fig/24_ci_for_hardware_regressions_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/24_ci_for_hardware_regressions_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>Reproduce a CI run locally on Ubuntu 24.04 (current tree):</p>
+<pre><code class="language-bash">cd SoC64/Advanced_RISCV_System/soc
+find scripts -name '*.sh' -exec sed -i 's/\r$//' {} +
+scripts/provision_ci_tools.sh --verilator
+verilator --version
+make clean-ver
+make compile SOC64_MINIMAL_SOC=1 SIMULATOR=VERILATOR
+make mini-regress SIMULATOR=VERILATOR SIM_PLUSARGS=&quot;+NO_VCD&quot;
+grep -H 'OVERALL' artifacts/*_mini_regress_summary.txt
+</code></pre>
+<ul>
+<li>Gate on the summary line and on the existence of every expected summary file.</li>
+<li>Fail at install time on the wrong major tool version; do not wait for elaboration errors.</li>
+<li>Normalize line endings in CI even if <code>.gitattributes</code> exists; checkouts vary.</li>
+<li>Let later steps run after an earlier regression fails, and publish artifacts with <code>condition: always()</code>.</li>
+<li>Keep CI on the same <code>make</code> targets developers use. No CI-only simulation scripts.</li>
+<li>Record the local Verilator version next to the CI one. Our archived logs show 5.050 locally while CI takes whatever 5.x noble's apt provides.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>Hardware CI breaks on tools before it breaks on RTL. Check versions at install and print them in every run.</li>
+<li>The gate is only as good as its parser. Fail on <code>OVERALL: FAIL</code> and on missing summaries.</li>
+<li>A failing first step should not hide later evidence. Run the CPU regression even when directed fails, and always publish logs.</li>
+<li>Optional jobs need a degraded state ("no coverage data") rather than a red X, or people learn to ignore them.</li>
+<li>Split by cost: a minimal profile on every PR, the full product configuration on a schedule.</li>
+</ol>
+<h2>CTA</h2>
+<p>If your hardware CI only runs lint, add one directed test and one CPU firmware test this week, gate on a parsed summary line, and publish the logs on failure.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="23-reproducible-debug-loops.html"><small>← #23</small>Reproducible Debug Loops: One Command to Failure</a><a class="next" href="25-deferred-work-open-tasks-discipline.html"><small>#25 →</small>Deferred Work Discipline: OPEN_TASKS as Single Source of Truth</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

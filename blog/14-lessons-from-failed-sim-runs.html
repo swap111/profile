@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#14 Lessons from Failed Simulation Runs: Reading the Log Before the Waveform · SwapnaLoka Blog</title>
+<meta name="description" content="The most expensive sim run is the one that prints PASS and teaches you nothing. The second most expensive is the one that fails without telling you how to run it again. On our SoC6…">
+<meta property="og:title" content="#14 Lessons from Failed Simulation Runs: Reading the Log Before the Waveform · SwapnaLoka Blog">
+<meta property="og:description" content="The most expensive sim run is the one that prints PASS and teaches you nothing. The second most expensive is the one that fails without telling you how to run it again. On our SoC6…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/14-lessons-from-failed-sim-runs.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/14-lessons-from-failed-sim-runs.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #14</p>
+    <p class="post__series">Sweat To Register To Reality · #14</p>
+    <h1>Lessons from Failed Simulation Runs: Reading the Log Before the Waveform</h1>
+    <p class="post__meta">Verification / Debug · Intermediate · 8 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="02-axi-ahb-lane-bug-debug.html">02 AXI-AHB lane bug</a> · <a href="03-false-pass-testbench-lessons.html">03 False-pass testbench lessons</a> · <a href="17-regression-summary-signal-to-noise.html">17 Regression summary</a> · <a href="22-rtl-vs-tb-vs-bridge-triage.html">22 RTL vs TB vs bridge triage</a> · <a href="23-reproducible-debug-loops.html">23 Reproducible debug loops</a></p>
+<h2>Hook</h2>
+<p>The most expensive sim run is the one that prints PASS and teaches you nothing. The second most expensive is the one that fails without telling you how to run it again.
+On our SoC64 MCU-class SoC we learned to read the log first. Most of the time the answer was already in the first screen of text.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> failures that looked like RTL bugs were often a stale bootrom, a TB monitor sampling the wrong beat, or a bridge lane, and people opened GTKWave before reading the log.</li>
+<li><strong>Root cause:</strong> logs did not always carry the run's identity (testcase, bootrom, plusargs, the exact rebuild command).</li>
+<li><strong>Fix:</strong> every Verilator run goes through <code>run_verilator_sim.sh</code>, which writes a <code>[SIM-LOG]</code> prologue and epilogue with a REPRODUCE line, and every failure path ends in <code>$fatal</code> with a <code>[FAIL]</code> tag.</li>
+<li><strong>Result:</strong> a failure becomes a catalogue entry: symptom line, cause, guard. The waveform is the last tool, not the first.</li>
+</ul>
+<h2>Context</h2>
+<p>This is the <code>asic_top</code> / <code>simple_riscv_core</code> tree (SoC64-M). It was archived on 23 Sep 2026 and is no longer in CI, but its flow carried over to the CVA6-based tree.</p>
+<p>Every simulation is launched by <code>ASIC_RTL/Makefile</code> through a wrapper, so the log is built in three parts: prologue, simulator output, epilogue.</p>
+<p><strong>Figure 1: Where a log line comes from.</strong></p>
+<figure class="diagram"><a href="fig/14_lessons_from_failed_sim_runs_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/14_lessons_from_failed_sim_runs_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p>The prologue is plain text. This is the header from a real directed run kept in <code>ASIC_Simulation/artifacts/</code> (path shortened):</p>
+<pre><code class="language-text">[SIM-LOG] Simulator: VERILATOR
+[SIM-LOG] Run mode: directed-only
+[SIM-LOG] Seed (run metadata): 0
+[SIM-LOG] Note: RTL is deterministic; seed is for log correlation only unless you add custom +SEED handling.
+[SIM-LOG] TESTCASE (Verilator define): TESTCASE_SANITY_PRECHECK
+[SIM-LOG] SIM_LOG_TAG: DIRECTED_ONLY_SANITY_PRECHECK
+[SIM-LOG] BOOTROM_HEX: .../ASIC_RTL/bootrom.hex
+[SIM-LOG] SIM_PLUSARGS: +DIRECTED_ONLY +NO_VCD
+[SIM-LOG] REPRODUCE from ASIC_RTL/:
+[SIM-LOG]   cd .../ASIC_RTL &amp;&amp; make simulate-directed-only SIMULATOR=VERILATOR TESTCASE=TESTCASE_SANITY_PRECHECK SIM_LOG_TAG=DIRECTED_ONLY_SANITY_PRECHECK SIM_PLUSARGS=&quot;+DIRECTED_ONLY +NO_VCD&quot;
+</code></pre>
+<p>The tags that matter when you read a failure:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Tag</th>
+<th>Written by</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>[SIM-LOG]</code></td>
+<td><code>scripts/sim_log_record.sh</code></td>
+<td>Run identity, REPRODUCE line, exit code</td>
+</tr>
+<tr>
+<td><code>[bootrom]</code></td>
+<td><code>ASIC_RTL/src/bootrom.sv</code></td>
+<td>Which hex was loaded, first word, warnings</td>
+</tr>
+<tr>
+<td><code>[TB][CHECK]</code></td>
+<td><code>tb_helpers.sv</code> <code>tb_check_*</code></td>
+<td>Expected vs actual for one check</td>
+</tr>
+<tr>
+<td><code>[FAIL]</code></td>
+<td><code>$fatal</code> paths in TB and helpers</td>
+<td>Hard stop with context</td>
+</tr>
+<tr>
+<td><code>[TB][RESULT]</code></td>
+<td><code>tb_asic_top.sv</code>, epilogue</td>
+<td>Final verdict for the parser</td>
+</tr>
+<tr>
+<td><code>[AXI-ROUTE-AW/AR]</code></td>
+<td><code>tb_asic_top.sv</code> monitor (<code>+VERBOSE_AXI_MON</code>)</td>
+<td>Which AXI slot accepted the address</td>
+</tr>
+</tbody>
+</table></div>
+<p>The epilogue also closes a gap. If the simulator exits non-zero and no <code>[TB][RESULT] TEST FAIL</code> line exists, it appends one with the last <code>%Fatal</code> or <code>[FAIL]</code> line as the reason. A crash still produces a parseable verdict.</p>
+<p><strong>Figure 2: Prologue, run and epilogue.</strong></p>
+<figure class="diagram"><a href="fig/14_lessons_from_failed_sim_runs_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/14_lessons_from_failed_sim_runs_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>These are failure classes we hit and the guard that now catches each one.</p>
+<p><strong>1. Stale bootrom.</strong> A CPU-only check failed because the TB was compiled for one testcase while <code>bootrom.hex</code> held another test's image. A comment in <code>sim_log_record.sh</code> records it: the log header used to <em>mention</em> the staging command without <em>running</em> it, so <code>TESTCASE_AXI_AHB_SLOT_MATRIX_GPIO</code> ran against a UART image. Now the prologue executes the stage command and stops with <code>[SIM-LOG] ERROR: bootrom stage command failed</code> if it fails. <code>bootrom.sv</code> also prints <code>rom[0] still zero after readmemh</code> or <code>rom[0] is jal x0,0 — CPU will stay at PC=0</code> when the hex is missing or empty.</p>
+<p><strong>2. AXI write never completes.</strong> <code>axi_lite_master_write</code> waits at most 500 cycles for <code>core_bvalid</code>. On timeout it releases its forces and calls <code>$fatal</code> with the address and the GPIO AW/W/B handshake state, so a hung bridge shows up as one line rather than a silent stall.</p>
+<p><strong>3. TB monitor sampled the wrong beat.</strong> The CPU-only monitor in <code>tb_asic_top.sv</code> read GPIO and UART write data at the AW handshake. A narrow store at +4 puts its bytes in the upper lanes of the W beat, so the AW-time <code>wdata</code> is not the payload. The July 2026 fix samples on W beats using the strobe lanes, and the fix commit names the symptom: "GPIO TB false passes".</p>
+<p><strong>4. Directed passes, CPU reads 0.</strong> This is the lane problem from article 02. Both paths returned AXI OKAY. The log alone could not separate them; <code>+VERBOSE_MMIO</code> (per-address trace) and the <code>wstrb</code> on the bridge could.</p>
+<p><strong>5. Missing vendored module.</strong> Verilator stops at elaboration when a module is not on the file list. The PULP debug module drop under <code>SoC64/IP/riscv_dbg/</code> keeps <code>debug_rom/</code> and <code>stubs/</code> next to <code>src/</code>, and <code>fifo_v3.sv</code> comes from <code>IP/common_cells/</code>. Treat the elaboration error as a list of files to vendor.</p>
+<p><strong>Figure 3: Read the log in this order.</strong></p>
+<figure class="diagram"><a href="fig/14_lessons_from_failed_sim_runs_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/14_lessons_from_failed_sim_runs_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Log header listed the stage command but did not run it</td>
+<td>Prologue runs the stage command and fails loudly if it fails</td>
+</tr>
+<tr>
+<td>A crash could end with no verdict line</td>
+<td>Epilogue appends <code>[TB][RESULT] TEST FAIL</code> with the last fatal reason</td>
+</tr>
+<tr>
+<td>Monitor sampled GPIO/UART data at AW</td>
+<td>Monitor samples W beats by strobe lane</td>
+</tr>
+<tr>
+<td>"Can you send me the waveform?"</td>
+<td>"Paste the REPRODUCE line"</td>
+</tr>
+<tr>
+<td>Waveform first</td>
+<td>Log first, waveform for cycle ordering only</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: Failure-to-guard loop.</strong></p>
+<figure class="diagram"><a href="fig/14_lessons_from_failed_sim_runs_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/14_lessons_from_failed_sim_runs_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>From <code>ASIC_RTL/</code> of the archived tree:</p>
+<pre><code class="language-bash"># Re-run one directed test exactly as logged
+make simulate-directed-only SIMULATOR=VERILATOR TESTCASE=TESTCASE_GPIO_CONTROL SIM_PLUSARGS=&quot;+NO_VCD&quot;
+
+# Same test with per-address MMIO trace and AXI route monitor
+make simulate-directed-only TESTCASE=TESTCASE_GPIO_CONTROL SIM_PLUSARGS=&quot;+VERBOSE_MMIO +VERBOSE_AXI_MON&quot;
+
+# CPU test: stage the matching bootrom, then simulate
+make -C ../software/testcases/simple_core_cpu_tests TEST=gpio_walk stage
+make simulate-cpu-only TESTCASE=TESTCASE_ALL CPU_ONLY_CYCLES=1500000 SIM_PLUSARGS=&quot;+NO_VCD&quot;
+</code></pre>
+<ul>
+<li>Never delete a failing log before filing the bug; <code>make clean-artifacts</code> removes everything under <code>artifacts/</code>.</li>
+<li>Paste the REPRODUCE line into the bug, not a screenshot.</li>
+<li>Read only the first <code>[FAIL]</code> line; later failures are usually a cascade.</li>
+<li>The seed is metadata only on this RTL (the prologue says so). Do not chase seed sensitivity here.</li>
+<li>Drop <code>+NO_VCD</code> for exactly one debug run, not for the regression.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>The first <code>[FAIL]</code> line plus the prologue answers most failures. Read them before opening a waveform.</li>
+<li>A log header that names a step without running it is worse than no header. Make the wrapper do what it prints.</li>
+<li>A monitor that samples at the wrong handshake produces false passes. Sample the W beat, using the strobes, not the AW beat.</li>
+<li>Every timeout should print the handshake state it was waiting on.</li>
+<li>Failed runs are assets. Each one should leave behind a guard that catches it next time.</li>
+</ol>
+<h2>CTA</h2>
+<p>Take your last three failing runs. For each one, write down which log line pointed at the cause. If the answer is "none, I needed the waveform", add that line to the TB or the wrapper first.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="13-ai-engine-start-sequence.html"><small>← #13</small>AI Engine Bring-Up: Why Start Sequence Matters</a><a class="next" href="15-robust-result-readback-mixed-width.html"><small>#15 →</small>Robust Result Readback on Mixed-Width Buses</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

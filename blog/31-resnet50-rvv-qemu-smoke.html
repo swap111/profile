@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#31 ResNet50-Inspired RVV Smoke on QEMU · SwapnaLoka Blog</title>
+<meta name="description" content="Our ResNet50 smoke app prints OVERALL FAIL every time you run it. On purpose. It is a 16-feature, 3-class classifier head on QEMU with the RISC-V vector extension. The fourth tes…">
+<meta property="og:title" content="#31 ResNet50-Inspired RVV Smoke on QEMU · SwapnaLoka Blog">
+<meta property="og:description" content="Our ResNet50 smoke app prints OVERALL FAIL every time you run it. On purpose. It is a 16-feature, 3-class classifier head on QEMU with the RISC-V vector extension. The fourth tes…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/31-resnet50-rvv-qemu-smoke.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/31-resnet50-rvv-qemu-smoke.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #31</p>
+    <p class="post__series">Sweat To Register To Reality · #31</p>
+    <h1>ResNet50-Inspired RVV Smoke on QEMU</h1>
+    <p class="post__meta">Software Emulation / ML Bring-up · Intermediate · 8 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="33-rvv-mac-smoke-golden.html">33 RVV MAC smoke golden</a> · <a href="34-face-embed-qemu.html">34 Face embed on QEMU</a> · <a href="35-dms-classifier-smoke.html">35 DMS classifier smoke</a> · <a href="39-qemu-smoke-app-matrix.html">39 QEMU smoke-app matrix</a> · 95 NN FC scalar on CVA6 · <a href="03-false-pass-testbench-lessons.html">03 False PASS lessons</a></p>
+<h2>Hook</h2>
+<p>Our ResNet50 smoke app prints <code>OVERALL FAIL</code> every time you run it. On purpose.
+It is a 16-feature, 3-class classifier head on QEMU with the RISC-V vector extension. The fourth test image is built to fail, so a run that says PASS on everything would itself be the bug.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> we wanted proof that vector dot, bias and argmax work on RVV before any accelerator or real model exists.</li>
+<li><strong>Approach:</strong> a static FC head (<code>int[3][16]</code> weights, <code>int[3]</code> bias), four test vectors, an RVV dot kernel, and a UART log with expected, actual and all scores.</li>
+<li><strong>Twist:</strong> image 3 is an all-zero vector with a wrong expected label. The default summary is <code>pass=3 fail=1 OVERALL FAIL</code>.</li>
+<li><strong>Result:</strong> the same weights run as a scalar CPU test on the CVA6 SoC without the negative image. Writing this post also showed the README's sample log was stale.</li>
+</ul>
+<h2>Context</h2>
+<p>The app lives in <code>SoC64/QEMU/soc64_baremetal/resnet50_smoke/</code>. It is bare-metal (<code>-bios none</code>), static (no heap, no filesystem) and runs on the stock QEMU <code>virt</code> machine with RVV enabled.</p>
+<p>The README is explicit: this is a "ResNet50-inspired classification head smoke harness", not ResNet50 inference. The 16 features are hand-made stand-ins for post-backbone features.</p>
+<p><strong>Figure 1: Where the smoke app sits.</strong></p>
+<figure class="diagram"><a href="fig/31_resnet50_rvv_qemu_smoke_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/31_resnet50_rvv_qemu_smoke_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p>Each class score is one RVV dot product plus a bias:</p>
+<pre><code class="language-c">// inference.c
+for (int c = 0; c &lt; CLASS_COUNT; ++c) {
+    const int *w = &amp;ctx-&gt;model-&gt;fc_weights[c * FEATURE_LEN];
+    int score = rvv_dot_i32(feature_vec, w, FEATURE_LEN) + ctx-&gt;model-&gt;fc_bias[c];
+    result.class_scores[c] = score;
+    if (score &gt; result.best_score) { result.best_score = score; result.predicted_class = c; }
+}
+</code></pre>
+<p>The kernel strip-mines with <code>vsetvli</code> and reduces every strip, so it does not depend on VLEN:</p>
+<pre><code class="language-asm"># rvv_kernels.S
+1:  beqz a2, 2f
+    vsetvli t1, a2, e32, m1, ta, ma
+    vle32.v v0, (a0)
+    vle32.v v1, (a1)
+    vmul.vv v2, v0, v1
+    vmv.v.i v3, 0
+    vredsum.vs v3, v2, v3
+    vmv.x.s t2, v3
+    add t0, t0, t2
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Value</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Input</td>
+<td><code>int[16]</code></td>
+<td><code>model_static.h</code> <code>FEATURE_LEN = 16</code></td>
+</tr>
+<tr>
+<td>Classes</td>
+<td>3</td>
+<td><code>CLASS_COUNT = 3</code></td>
+</tr>
+<tr>
+<td>Bias</td>
+<td><code>{5, 3, 1}</code></td>
+<td><code>g_fc_bias</code></td>
+</tr>
+<tr>
+<td>Test images</td>
+<td>4</td>
+<td><code>TEST_IMAGE_COUNT = 4</code></td>
+</tr>
+<tr>
+<td>Expected labels</td>
+<td><code>{0, 1, 2, 1}</code></td>
+<td><code>g_expected_labels</code></td>
+</tr>
+<tr>
+<td>Default CPU</td>
+<td><code>rv64,v=true,vlen=256,elen=64</code></td>
+<td><code>Makefile</code></td>
+</tr>
+<tr>
+<td>Build flags</td>
+<td><code>-march=rv64gcv -mabi=lp64d -O0 -ffreestanding -nostdlib</code></td>
+<td><code>Makefile</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Scores worked out by hand from <code>model_static.c</code> (dot product plus bias):</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Image</th>
+<th>Vector</th>
+<th>Scores [c0, c1, c2]</th>
+<th>Argmax</th>
+<th>Expected</th>
+<th>Verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>class-0 aligned</td>
+<td>[45, 27, 33]</td>
+<td>0</td>
+<td>0</td>
+<td>PASS</td>
+</tr>
+<tr>
+<td>1</td>
+<td>class-1 aligned</td>
+<td>[22, 51, 32]</td>
+<td>1</td>
+<td>1</td>
+<td>PASS</td>
+</tr>
+<tr>
+<td>2</td>
+<td>class-2 aligned</td>
+<td>[26, 24, 46]</td>
+<td>2</td>
+<td>2</td>
+<td>PASS</td>
+</tr>
+<tr>
+<td>3</td>
+<td>all zeros</td>
+<td>[5, 3, 1]</td>
+<td>0</td>
+<td>1</td>
+<td>FAIL (intended)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 2: One run.</strong></p>
+<figure class="diagram"><a href="fig/31_resnet50_rvv_qemu_smoke_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/31_resnet50_rvv_qemu_smoke_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>The point of image 3 is to prove the checker can say no. An all-zero input makes every dot product zero, so the scores are just the biases <code>[5, 3, 1]</code>. Argmax is class 0. The expected label is 1. The step must print FAIL, and the summary must print <code>OVERALL FAIL</code>. If it ever prints PASS, the comparison or the logging is broken.</p>
+<p>An earlier draft of this post quoted the failing line as <code>expected=2 actual=1 scores=[38,59,44]</code>. That line does not match the code. The README's own sample shows <code>scores=[38,59,44]</code> for image 1, but the current weights give <code>[22, 51, 32]</code> for image 1. The README sample came from an earlier set of weights and was never refreshed. The intended failing step, worked out from the current data, is:</p>
+<pre><code class="language-text">[RESNET50_SMOKE] step=4 image=3 expected=1 actual=0 scores=[5,3,1] best_score=5 FAIL
+[RESNET50_SMOKE] summary pass=3 fail=1
+[RESNET50_SMOKE] OVERALL FAIL
+</code></pre>
+<p>Treat that as the expected output to confirm on your next run, not as a captured log. The lesson is the same one the app teaches: a sample log in a README is a claim. Check it against the code.</p>
+<p><strong>Figure 3: What the negative image proves.</strong></p>
+<figure class="diagram"><a href="fig/31_resnet50_rvv_qemu_smoke_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/31_resnet50_rvv_qemu_smoke_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>First version</th>
+<th>Now</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Scope statement</td>
+<td>"ResNet50 smoke"</td>
+<td>README says not full ResNet50, synthetic features, not trained</td>
+</tr>
+<tr>
+<td>Default verdict</td>
+<td>n/a</td>
+<td><code>OVERALL FAIL</code> by design, documented in the app catalog</td>
+</tr>
+<tr>
+<td>Kernel</td>
+<td>n/a</td>
+<td>VLEN-agnostic strip-mined <code>rvv_dot_i32</code></td>
+</tr>
+<tr>
+<td>CVA6 mirror</td>
+<td>none</td>
+<td><code>soc/software/cpu_tests/test_nn_fc_scalar.c</code>: same weights, scalar dot, only the 3 positive images</td>
+</tr>
+<tr>
+<td>Backend split</td>
+<td>n/a</td>
+<td><code>backend_rvv_cpu.c</code> is a placeholder; a backend selector is still an open task</td>
+</tr>
+<tr>
+<td>README sample log</td>
+<td>n/a</td>
+<td>stale scores, needs refresh</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: Two harnesses, one model.</strong></p>
+<figure class="diagram"><a href="fig/31_resnet50_rvv_qemu_smoke_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/31_resnet50_rvv_qemu_smoke_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<p>The <code>OPEN_TASKS.md</code> list for this app is still open: a block-wise ResNet subset (stem and first residual block), packed <code>weights.bin</code>/<code>images.bin</code>/<code>golden.bin</code>, tolerance checks, a backend selector (<code>rvv_cpu</code>, <code>aie_mmio</code>) and an all-pass CI mode.</p>
+<h2>Repro / Checklist</h2>
+<p>From <code>SoC64/QEMU/soc64_baremetal/resnet50_smoke</code>:</p>
+<pre><code class="language-bash">make
+make run
+make run QEMU_CPU=&quot;rv64,v=true,vlen=512,elen=64&quot;   # same verdict expected at any VLEN
+make debug    # QEMU waits for GDB on :1234
+make gdb
+</code></pre>
+<p>(The README still says <code>SoC64/QEMU/apps/resnet50_smoke</code>. The directory is <code>soc64_baremetal</code>.)</p>
+<ul>
+<li>Expect <code>pass=3 fail=1 OVERALL FAIL</code>. Anything else is a regression.</li>
+<li>Log every class score, not only the argmax. A near-tie is visible before it flips.</li>
+<li>Keep the negative case in the default build, and add a separate all-pass mode for CI if you need green.</li>
+<li>Re-run with two VLEN values. A vector-length-agnostic kernel must give identical scores.</li>
+<li>Regenerate README sample logs from a real run whenever weights change.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>An ML smoke test needs a case that must fail, or a constant "PASS" printer would pass review.</li>
+<li>Print all scores. The margin tells you more than the label.</li>
+<li>Name the scope honestly. "ResNet50-inspired head" sets the right expectation; "ResNet50 on QEMU" does not.</li>
+<li>Keep the same weights in a scalar test on the real SoC. Two backends agreeing is stronger than either alone.</li>
+<li>Sample logs in docs rot as fast as code. Generate them, do not type them.</li>
+</ol>
+<h2>CTA</h2>
+<p>Open your ML smoke test and add one input whose correct verdict is FAIL. Run it. If your summary still says PASS, you just found the most important bug in your harness.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="30-product-grade-validation-story.html"><small>← #30</small>From Sweat to Register to Reality: A Product-Grade Validation Story</a><a class="next" href="32-qemu-peripheral-island.html"><small>#32 →</small>QEMU Peripheral Island Without Breaking Virtio</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

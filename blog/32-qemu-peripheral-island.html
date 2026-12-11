@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#32 QEMU Peripheral Island Without Breaking Virtio · SwapnaLoka Blog</title>
+<meta name="description" content="We gave our custom QEMU devices one rule: live between 0x1000_0300 and 0x1000_0AFF, and never touch virtio at 0x1000_1000. The rule held. What did not hold was the copy of th…">
+<meta property="og:title" content="#32 QEMU Peripheral Island Without Breaking Virtio · SwapnaLoka Blog">
+<meta property="og:description" content="We gave our custom QEMU devices one rule: live between 0x1000_0300 and 0x1000_0AFF, and never touch virtio at 0x1000_1000. The rule held. What did not hold was the copy of th…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/32-qemu-peripheral-island.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/32-qemu-peripheral-island.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #32</p>
+    <p class="post__series">Sweat To Register To Reality · #32</p>
+    <h1>QEMU Peripheral Island Without Breaking Virtio</h1>
+    <p class="post__meta">Software Emulation / Memory Map · Intermediate · 9 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="36-custom-myuart-qemu.html">36 Custom MyUART on QEMU</a> · <a href="37-mmio-smoke-uart-clint-plic.html">37 MMIO smoke UART/CLINT/PLIC</a> · <a href="38-qemu-spi-flash-slave.html">38 QEMU SPI flash slave</a> · <a href="39-qemu-smoke-app-matrix.html">39 QEMU smoke-app matrix</a> · 71 QEMU SoC64 GPIO driver · 106 QEMU vision smoke model · <a href="12-register-offset-change-management.html">12 Register offset change management</a></p>
+<h2>Hook</h2>
+<p>We gave our custom QEMU devices one rule: live between <code>0x1000_0300</code> and <code>0x1000_0AFF</code>, and never touch virtio at <code>0x1000_1000</code>.
+The rule held. What did not hold was the copy of the rule inside the QEMU tree we actually build. Two devices share <code>0x1000_0500</code>, one device maps at address zero, and one is missing.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> we needed SoC64 peripheral models (SPI, I2C, DMA, LPDDR CSR, vision, CNN accelerator, AHB UART, LLM GEMM) on the stock RISC-V <code>virt</code> machine, without disturbing the Linux boot path.</li>
+<li><strong>Design:</strong> a 0x100-byte slot per device in an "island" below virtio, documented in one header (<code>soc64_virt_mmio_map.h</code>) and applied by an additive patch kit.</li>
+<li><strong>What drifted:</strong> the vendored <code>virt.c</code> maps GPIO and DMA both at <code>0x1000_0500</code> (DMA instantiation is <code>#if 0</code>), comments out the <code>VIRT_SoC64_SPI</code> row so <code>soc64-spi</code> maps at <code>0x0</code>, and has no AHB UART.</li>
+<li><strong>Result:</strong> virtio is untouched in both. The patch kit is the reference map; the merged tree needs a map audit before any new device.</li>
+</ul>
+<h2>Context</h2>
+<p>QEMU's <code>virt</code> machine puts UART0 at <code>0x1000_0000</code> (size <code>0x100</code>) and the virtio-mmio transports at <code>VIRT_VIRTIO = 0x1000_1000</code>. The gap in between is unused by the stock machine. Our island lives there.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Device</th>
+<th>QEMU type</th>
+<th>virt base</th>
+<th>ASIC base (for a future 1:1 machine)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>UART0 (stock)</td>
+<td>ns16550</td>
+<td><code>0x1000_0000</code></td>
+<td>n/a</td>
+</tr>
+<tr>
+<td>MyUART (team)</td>
+<td><code>myuart</code></td>
+<td><code>0x1000_0200</code></td>
+<td>n/a</td>
+</tr>
+<tr>
+<td>SPI0</td>
+<td><code>soc64-spi</code></td>
+<td><code>0x1000_0300</code></td>
+<td>AHB (future)</td>
+</tr>
+<tr>
+<td>I2C0</td>
+<td><code>soc64-i2c</code></td>
+<td><code>0x1000_0400</code></td>
+<td>AHB (future)</td>
+</tr>
+<tr>
+<td>DMA CSR</td>
+<td><code>soc64-dma</code></td>
+<td><code>0x1000_0500</code></td>
+<td><code>0x9000_0000</code></td>
+</tr>
+<tr>
+<td>LPDDR CSR</td>
+<td><code>soc64-lpddr-csr</code></td>
+<td><code>0x1000_0600</code></td>
+<td><code>0x9000_1000</code></td>
+</tr>
+<tr>
+<td>Vision</td>
+<td><code>soc64-vision</code></td>
+<td><code>0x1000_0700</code></td>
+<td><code>0xA000_5000</code></td>
+</tr>
+<tr>
+<td>CNN accel</td>
+<td><code>soc64-cnn-accel</code></td>
+<td><code>0x1000_0800</code></td>
+<td><code>0xA000_6000</code></td>
+</tr>
+<tr>
+<td>AHB UART</td>
+<td><code>soc64-ahb-uart</code></td>
+<td><code>0x1000_0900</code></td>
+<td><code>0xA000_1000</code></td>
+</tr>
+<tr>
+<td>LLM GEMM</td>
+<td><code>soc64-llm-gemm</code></td>
+<td><code>0x1000_0A00</code></td>
+<td><code>0xA000_7000</code></td>
+</tr>
+<tr>
+<td>virtio (stock)</td>
+<td>virtio-mmio</td>
+<td><code>0x1000_1000</code></td>
+<td>n/a</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 1: The island in the virt map (patch-kit view).</strong></p>
+<figure class="diagram"><a href="fig/32_qemu_peripheral_island_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/32_qemu_peripheral_island_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p>The header is the single list of bases for guest code:</p>
+<pre><code class="language-c">// SoC64/QEMU/peripherals/include/soc64_virt_mmio_map.h
+/* All blocks are placed below 0x10001000 (VIRTIO) so Linux virtio boot is unaffected. */
+#define SOC64_VIRT_SPI0_BASE        0x10000300UL
+#define SOC64_VIRT_I2C0_BASE        0x10000400UL
+#define SOC64_VIRT_DMA_BASE         0x10000500UL
+...
+#define SOC64_VIRT_LLM_GEMM_BASE    0x10000A00UL
+</code></pre>
+<p>The patch kit is additive. It copies device sources into <code>hw/misc</code> or <code>hw/char</code>, appends <code>meson.build</code> entries, adds enum slots after <code>VIRT_MYUART</code> in <code>virt.h</code>, and adds memmap rows plus one block per device in <code>virt.c</code>:</p>
+<pre><code class="language-c">DeviceState *vision = qdev_new(TYPE_SoC64_VISION);
+SysBusDevice *vision_sb = SYS_BUS_DEVICE(vision);
+sysbus_realize_and_unref(vision_sb, &amp;error_fatal);
+sysbus_mmio_map(vision_sb, 0, virt_memmap[VIRT_SoC64_VISION].base);
+</code></pre>
+<p>Nothing in UART0, CLINT, PLIC, DRAM or virtio changes, so a kernel that boots on stock <code>virt</code> boots on the patched one. The custom devices get no device-tree nodes, so they are for bare-metal apps and hand-written Linux drivers, not automatic discovery.</p>
+<p><strong>Figure 2: Patch-kit flow.</strong></p>
+<figure class="diagram"><a href="fig/32_qemu_peripheral_island_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/32_qemu_peripheral_island_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>The island is easy to keep in a README and hard to keep in a forked <code>virt.c</code>. Reading the vendored <code>qemu/hw/riscv/virt.c</code> against the header for this post turned up three differences:</p>
+<pre><code class="language-c">// qemu/hw/riscv/virt.c (vendored tree)
+    [VIRT_MYUART] =       { 0x10000200,       0x100 },
+#ifdef SOC64_SPI_x
+    [VIRT_MYSPI]=         { 0x10000300,         0x100 },
+    // [VIRT_SoC64_SPI]       = { 0x10000300,        0x100 },
+#endif
+    [VIRT_SoC64_I2C]       = { 0x10000400,        0x100 },
+    [VIRT_SoC64_GPIO] =   { 0x10000500,          0x10 },
+    [VIRT_SoC64_DMA]       = { 0x10000500,        0x100 },
+</code></pre>
+<ol>
+<li><strong>GPIO and DMA share <code>0x1000_0500</code>.</strong> The GPIO model was added later at a base the DMA already owned. The DMA instantiation block is wrapped in <code>#if 0</code>, so only GPIO is live. <code>dma_smoke</code> cannot run on this tree.</li>
+<li><strong><code>soc64-spi</code> maps at <code>0x0</code>.</strong> Its memmap row is commented out in favour of <code>VIRT_MYSPI</code> (the SSI master with a flash slave). The <code>soc64-spi</code> instantiation block is still active and maps at <code>virt_memmap[VIRT_SoC64_SPI].base</code>, which is zero for a missing initializer. Firmware that expects the simple SPI at <code>0x1000_0300</code> will reach the SSI master instead, with a different register layout.</li>
+<li><strong>No AHB UART.</strong> There is no <code>soc64_ahb_uart.c</code> in the tree, so <code>ahb_uart_smoke</code> has nothing at <code>0x1000_0900</code>.</li>
+</ol>
+<p>None of these break Linux, because none of them touch virtio. They break the bare-metal apps that trust the header. That is the failure mode of a memory map kept in two places: the guest-facing header stays tidy while the machine model drifts.</p>
+<p><strong>Figure 3: Header vs merged tree.</strong></p>
+<figure class="diagram"><a href="fig/32_qemu_peripheral_island_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/32_qemu_peripheral_island_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Patch kit (reference)</th>
+<th>Vendored tree today</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SPI at <code>0x300</code></td>
+<td><code>soc64-spi</code></td>
+<td>SSI master + flash slave; <code>soc64-spi</code> at <code>0x0</code></td>
+<td>give each SPI its own slot</td>
+</tr>
+<tr>
+<td><code>0x500</code></td>
+<td>DMA</td>
+<td>GPIO (DMA disabled)</td>
+<td>move GPIO to a free slot (<code>0x0B00</code> is free) and re-enable DMA</td>
+</tr>
+<tr>
+<td><code>0x900</code></td>
+<td>AHB UART, <code>loopback=true</code></td>
+<td>absent</td>
+<td>merge the model or mark the app unsupported</td>
+</tr>
+<tr>
+<td>virtio <code>0x1000_1000</code></td>
+<td>untouched</td>
+<td>untouched</td>
+<td>keep</td>
+</tr>
+<tr>
+<td>DT nodes</td>
+<td>none</td>
+<td>none</td>
+<td>document "bare-metal only"</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: Map-change gate before adding a device.</strong></p>
+<figure class="diagram"><a href="fig/32_qemu_peripheral_island_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/32_qemu_peripheral_island_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<pre><code class="language-bash"># Every memmap row and its base in the vendored tree
+grep -n &quot;\[VIRT_&quot; SoC64/QEMU/qemu/hw/riscv/virt.c | sed -n 1,40p
+
+# Every place a device is mapped
+grep -n &quot;sysbus_mmio_map&quot; SoC64/QEMU/qemu/hw/riscv/virt.c
+
+# Rebuild and run the platform gate first, then a device app
+cd SoC64/QEMU/qemu/build &amp;&amp; make -j&quot;$(nproc)&quot;
+cd ../../soc64_baremetal/mmio_smoke &amp;&amp; make run
+cd ../vision_smoke &amp;&amp; make run
+
+# Linux boot check
+cd ../../soc64_linux/linux_boot &amp;&amp; ./run_linux.sh
+</code></pre>
+<ul>
+<li>One base, one owner. Grep the base across the memmap before you merge.</li>
+<li>Every <code>sysbus_mmio_map</code> must use a memmap entry that exists in the same build configuration.</li>
+<li>Keep the guest header and the machine model in one review. If only one changes, ask why.</li>
+<li>Never move UART0, CLINT, PLIC, DRAM or virtio. The island exists so you do not have to.</li>
+<li>Record the ASIC base next to the virt base so drivers can be ported by changing one constant.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>In an emulator, the memory map is integration work, the same as on silicon.</li>
+<li>Reserve a region and allocate slots in order. Collisions happen when someone picks "a free-looking address".</li>
+<li>A missing designated initializer in a C memmap array is base 0, not an error.</li>
+<li>Additive patches protect the OS boot path. They do not protect your own devices from each other.</li>
+<li>Audit the merged tree against the header periodically. The header is the promise; <code>virt.c</code> is the truth.</li>
+</ol>
+<h2>CTA</h2>
+<p>Print your emulator's memmap and your guest header side by side. Draw one line per device. Any device with two lines, no line, or a line to zero is your next bug report.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="31-resnet50-rvv-qemu-smoke.html"><small>← #31</small>ResNet50-Inspired RVV Smoke on QEMU</a><a class="next" href="33-rvv-mac-smoke-golden.html"><small>#33 →</small>RVV MAC Smoke: Scalar-vs-Vector Golden Checks</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

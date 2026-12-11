@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#38 SoC64 SPI Master and Flash Slave in QEMU · SwapnaLoka Blog</title>
+<meta name="description" content="Our QEMU flash model answers the JEDEC ID command on the same byte that carries the command. A real SPI NOR answers on the bytes after it. The driver we wrote against the model rea…">
+<meta property="og:title" content="#38 SoC64 SPI Master and Flash Slave in QEMU · SwapnaLoka Blog">
+<meta property="og:description" content="Our QEMU flash model answers the JEDEC ID command on the same byte that carries the command. A real SPI NOR answers on the bytes after it. The driver we wrote against the model rea…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/38-qemu-spi-flash-slave.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/38-qemu-spi-flash-slave.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #38</p>
+    <p class="post__series">Sweat To Register To Reality · #38</p>
+    <h1>SoC64 SPI Master and Flash Slave in QEMU</h1>
+    <p class="post__meta">Software Emulation / Peripheral Modelling · Advanced · 9 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="32-qemu-peripheral-island.html">32 QEMU peripheral island</a> · <a href="36-custom-myuart-qemu.html">36 Custom MyUART on QEMU</a> · <a href="39-qemu-smoke-app-matrix.html">39 QEMU smoke-app matrix</a> · <a href="37-mmio-smoke-uart-clint-plic.html">37 MMIO smoke</a> · <a href="40-genesys2-command-map.html">40 Genesys2 command map</a></p>
+<h2>Hook</h2>
+<p>Our QEMU flash model answers the JEDEC ID command on the same byte that carries the command. A real SPI NOR answers on the bytes after it.
+The driver we wrote against the model reads the ID one byte early. It works perfectly in QEMU. On a real part it would print one idle byte first and lose the last ID byte. The emulator caught a lot. It also taught the driver a habit the hardware will punish.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> exercise SPI NOR flash flows (JEDEC ID, write enable, page program, read, sector erase, chip erase) in firmware before a board exists.</li>
+<li><strong>Design:</strong> an MMIO SPI master (<code>amb-soc64-spi-master</code>) at <code>0x1000_0300</code> that owns a QEMU SSI bus, with a flash slave (<code>amb-soc64-flashslave</code>) attached to that bus inside <code>virt.c</code>. Chip erase needs an <code>A</code>,<code>M</code>,<code>B</code> unlock prefix.</li>
+<li><strong>Fidelity gaps:</strong> ID returned on the opcode byte; CS does not gate traffic; page program overwrites instead of clearing bits; chip erase fills <code>0x00</code>; a data byte of <code>0x9F</code> is decoded as a JEDEC command. There is no clock-mode (CPOL/CPHA) model at all.</li>
+<li><strong>Result:</strong> <code>soc64_spi</code> runs JEDEC read, chip erase, 100-byte page program, read-back and sector erase, and prints the pages. It prints; it does not compare.</li>
+</ul>
+<h2>Context</h2>
+<p>The models are in the vendored QEMU tree under <code>hw/ssi/</code> and are enabled in <code>virt.c</code> by <code>#define SOC64_SPI_x 1</code>. The app is <code>SoC64/QEMU/soc64_baremetal/soc64_spi/</code> (its header names it <code>test_custom_spi_flash.c</code>).</p>
+<p><strong>Figure 1: Where the flash sits.</strong></p>
+<figure class="diagram"><a href="fig/38_qemu_spi_flash_slave_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/38_qemu_spi_flash_slave_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p>The master is byte-oriented. A write to <code>TXDATA</code> performs one full-duplex SSI transfer and latches the returned byte in <code>RXDATA</code>:</p>
+<pre><code class="language-c">// qemu/hw/ssi/amb_soc64_spi_master.c
+case SPI_TXDATA:
+    s-&gt;txdata = value;
+    s-&gt;rxdata = ssi_transfer(s-&gt;bus, (uint8_t)value);
+    s-&gt;status = SPI_TX_DONE;
+    break;
+case SPI_CS:
+    s-&gt;cs = value;
+    ... sp-&gt;spc-&gt;set_cs(sp, value ? true : false);
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Register</th>
+<th>Behaviour</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x00</code></td>
+<td>CTRL</td>
+<td>stored only (driver writes <code>0x1</code>)</td>
+</tr>
+<tr>
+<td><code>0x04</code></td>
+<td>STATUS</td>
+<td><code>TX_DONE</code> (bit 0 in the <code>.c</code>) after each transfer</td>
+</tr>
+<tr>
+<td><code>0x08</code></td>
+<td>TXDATA</td>
+<td>write = one SSI byte transfer</td>
+</tr>
+<tr>
+<td><code>0x0C</code></td>
+<td>RXDATA</td>
+<td>last returned byte; reading does not clock the bus</td>
+</tr>
+<tr>
+<td><code>0x10</code></td>
+<td>CS</td>
+<td>non-zero selects; zero deselects and resets the slave's command state</td>
+</tr>
+</tbody>
+</table></div>
+<p>The flash slave decodes one byte at a time:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Opcode</th>
+<th>Command</th>
+<th>Model behaviour</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x9F</code></td>
+<td>JEDEC ID</td>
+<td>returns <code>0xEF</code> on the opcode byte, then <code>0x40</code>, <code>0x18</code></td>
+</tr>
+<tr>
+<td><code>0x06</code></td>
+<td>WREN</td>
+<td>sets status bit 1</td>
+</tr>
+<tr>
+<td><code>0x05</code></td>
+<td>RDSR</td>
+<td>returns status</td>
+</tr>
+<tr>
+<td><code>0x02</code></td>
+<td>Page program</td>
+<td>3 address bytes, then data; WEL clears at the 256-byte page boundary or on CS release</td>
+</tr>
+<tr>
+<td><code>0x03</code></td>
+<td>Read</td>
+<td>3 address bytes, then data</td>
+</tr>
+<tr>
+<td><code>0x20</code></td>
+<td>Sector erase</td>
+<td>3 address bytes; 4 KB filled with <code>0xFF</code></td>
+</tr>
+<tr>
+<td><code>0x41 0x4D 0x42 0xC7</code></td>
+<td><code>A</code>,<code>M</code>,<code>B</code> then chip erase</td>
+<td>needs WREN; 8 MB filled with <code>0x00</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The flash array is preloaded with <code>i &amp; 0xFF</code> at realize, so a read before any program returns a counting pattern rather than zeros.</p>
+<p><strong>Figure 2: The command decoder.</strong></p>
+<figure class="diagram"><a href="fig/38_qemu_spi_flash_slave_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/38_qemu_spi_flash_slave_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>The first version of this post blamed a CPOL/CPHA mismatch for a first byte of <code>0xFF</code>. This model cannot produce that. QEMU's SSI layer moves whole bytes; there is no clock, no phase and no polarity to get wrong. What it can produce is a byte-alignment habit.</p>
+<p>The driver reads the ID like this:</p>
+<pre><code class="language-c">// soc64_spi/main.c
+spi_select_slave();
+spi_send_byte(0x9F);
+id1 = spi_read_byte();      /* model already returned 0xEF here */
+spi_send_byte(0x00);
+id2 = spi_read_byte();
+spi_send_byte(0x00);
+id3 = spi_read_byte();
+spi_deselect_slave();
+</code></pre>
+<p>On the model this prints <code>EF 40 18</code>. On a real SPI NOR, the byte clocked back during the opcode is not data; the ID arrives on the next three bytes. The same driver on hardware would print one idle byte (with a pulled-up MISO, typically <code>0xFF</code>) followed by <code>EF 40</code>, and never read the third ID byte. The original <code>0xFF</code> story points at a real risk; the cause is byte timing in the model, not clock mode.</p>
+<p>Reading the decoder for this post turned up more gaps worth knowing before trusting a green run:</p>
+<ol>
+<li><strong>CS does not gate traffic.</strong> The slave registers <code>cs_polarity = SSI_CS_NONE</code>, so it decodes every byte, selected or not. Deselect only resets its command state.</li>
+<li><strong>JEDEC is checked first.</strong> <code>if (tx == 0x9F)</code> runs before any command-state check. A data byte of <code>0x9F</code> in the middle of a page program aborts the program and starts a JEDEC reply. The app's test pattern is <code>1..100</code>, which never contains <code>0x9F</code>.</li>
+<li><strong>Program overwrites.</strong> Real NOR programming can only clear bits, so programming over <code>0x00</code> leaves <code>0x00</code>. The model assigns the byte. Here chip erase fills <code>0x00</code> and the next page program "succeeds", which real flash would not allow.</li>
+<li><strong>Size and ID disagree.</strong> <code>FLASH_SIZE</code> is 8 MB; capacity code <code>0x18</code> in the ID means 16 MB.</li>
+<li><strong>Status bits disagree.</strong> The header defines <code>SPI_TX_DONE (1 &lt;&lt; 1)</code> and <code>SPI_BUSY (1 &lt;&lt; 2)</code>; the <code>.c</code> redefines them as bits 0 and 1.</li>
+</ol>
+<p><strong>Figure 3: Same driver, model vs real NOR.</strong></p>
+<figure class="diagram"><a href="fig/38_qemu_spi_flash_slave_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/38_qemu_spi_flash_slave_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Original post</th>
+<th>Repo today</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Failure cause</td>
+<td>CPOL/CPHA mismatch</td>
+<td>no clock mode in the model; byte-alignment of the ID reply is the real risk</td>
+</tr>
+<tr>
+<td>App name</td>
+<td><code>test_custom_spi_flash</code></td>
+<td>directory <code>soc64_baremetal/soc64_spi</code>, file header still says <code>test_custom_spi_flash.c</code></td>
+</tr>
+<tr>
+<td>Checks</td>
+<td>"JEDEC ID read as first test"</td>
+<td>JEDEC, chip erase, program, read, sector erase; output printed, not compared</td>
+</tr>
+<tr>
+<td>Matrix</td>
+<td>"in matrix with I2C, DMA apps"</td>
+<td>separate from <code>spi_smoke</code>, which targets a different SPI model with a different register map</td>
+</tr>
+<tr>
+<td>QEMU CPU</td>
+<td>not stated</td>
+<td><code>-cpu rv64</code> (no vector) in this app's Makefile</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: Making the model safer to learn from.</strong></p>
+<figure class="diagram"><a href="fig/38_qemu_spi_flash_slave_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/38_qemu_spi_flash_slave_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>From <code>SoC64/QEMU/soc64_baremetal/soc64_spi</code> (QEMU built from the vendored tree with <code>SOC64_SPI_x</code> defined):</p>
+<pre><code class="language-bash">make
+make run      # qemu-system-riscv64 -machine virt -cpu rv64 -m 128M -nographic -bios none -kernel ...
+</code></pre>
+<ul>
+<li>Read the JEDEC ID first, and check it against the device's datasheet byte order, not only the model's output.</li>
+<li>Write the driver to the datasheet timing: send the opcode, discard the reply, then clock out the ID.</li>
+<li>Include <code>0x9F</code>, <code>0x06</code> and <code>0xFF</code> in program test patterns. Data that looks like opcodes finds decoder bugs.</li>
+<li>After chip erase, expect <code>0xFF</code>. If you see <code>0x00</code>, the model is not NOR-faithful.</li>
+<li>Compare read-back with the written buffer in code and print one verdict line.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>An SSI-level model cannot test clock mode. Do not credit it with catching CPOL/CPHA bugs.</li>
+<li>Model the reply timing of a command exactly. Drivers learn whatever the model teaches.</li>
+<li>Opcodes must only be decoded when the device is idle. Otherwise data can impersonate commands.</li>
+<li>NOR program and erase semantics (AND to clear, erase to <code>0xFF</code>) are part of the interface, not detail.</li>
+<li>A test that prints pages is a demo. A test that compares them is a smoke.</li>
+</ol>
+<h2>CTA</h2>
+<p>If you have an emulator model for a flash, sensor or radio, run your driver's first command against the datasheet's timing diagram, byte by byte. If the model answers earlier than the part would, fix the model before the driver learns the shortcut.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="37-mmio-smoke-uart-clint-plic.html"><small>← #37</small>MMIO Smoke Across UART CLINT PLIC Before Custom IP</a><a class="next" href="39-qemu-smoke-app-matrix.html"><small>#39 →</small>QEMU Smoke-App Matrix One Makefile Per Peripheral</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

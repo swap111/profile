@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#23 Reproducible Debug Loops: One Command to Failure · SwapnaLoka Blog</title>
+<meta name="description" content="&quot;I can&#x27;t reproduce it&quot; usually means &quot;I don&#x27;t know exactly what you ran&quot;. So we made every simulation log say exactly what was run, at the top and at the bottom, as one line you ca…">
+<meta property="og:title" content="#23 Reproducible Debug Loops: One Command to Failure · SwapnaLoka Blog">
+<meta property="og:description" content="&quot;I can&#x27;t reproduce it&quot; usually means &quot;I don&#x27;t know exactly what you ran&quot;. So we made every simulation log say exactly what was run, at the top and at the bottom, as one line you ca…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/23-reproducible-debug-loops.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/23-reproducible-debug-loops.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #23</p>
+    <p class="post__series">Sweat To Register To Reality · #23</p>
+    <h1>Reproducible Debug Loops: One Command to Failure</h1>
+    <p class="post__meta">Verification Infrastructure / Debug · Intermediate · 9 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="05-verilator-debug-workflow.html">05 Verilator debug workflow</a> · <a href="14-lessons-from-failed-sim-runs.html">14 Lessons from failed sim runs</a> · <a href="17-regression-summary-signal-to-noise.html">17 Regression summary</a> · <a href="20-fast-sim-parameterization-tradeoffs.html">20 Fast-sim parameterization</a> · <a href="24-ci-for-hardware-regressions.html">24 CI for hardware regressions</a> · 64 Stage bootrom for CPU Verilator</p>
+<h2>Hook</h2>
+<p>"I can't reproduce it" usually means "I don't know exactly what you ran". So we made every simulation log say exactly what was run, at the top and at the bottom, as one line you can paste.
+Then we moved the tree to an archive folder, and every REPRODUCE line in the old logs pointed at a directory that no longer existed. Reproducibility has a shelf life too.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> a failing run is only useful if someone else can rerun it bit-for-bit: same testcase define, same firmware image, same plusargs, same cycle budget.</li>
+<li><strong>Root cause:</strong> those inputs were spread across Makefile defaults, environment, staged files and the shell history of whoever ran it.</li>
+<li><strong>Fix:</strong> <code>run_verilator_sim.sh</code> + <code>sim_log_record.sh</code> write a prologue and epilogue into every log with the run's identity and a <code>[SIM-LOG] REPRODUCE</code> line; the prologue also runs the bootrom stage step it prints.</li>
+<li><strong>Result:</strong> the debug loop is "copy line, add one plusarg, rerun, fix, rerun the same line, re-summarize". What still breaks it: absolute paths baked into the line.</li>
+</ul>
+<h2>Context</h2>
+<p>This is the archived SoC64-M tree (<code>asic_top</code>, archived 23 Sep 2026); the current CVA6-based tree inherited the same scripts and extended them. All simulations are Verilator 5 runs started from <code>ASIC_RTL/Makefile</code>.</p>
+<p><strong>Figure 1: What goes into one reproducible run.</strong></p>
+<figure class="diagram"><a href="fig/23_reproducible_debug_loops_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/23_reproducible_debug_loops_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p>The Makefile hands every input to the wrapper (<code>ASIC_RTL/Makefile</code>, <code>simulate</code> target, abridged):</p>
+<pre><code class="language-makefile">cd $(WORK_DIR)/obj_dir &amp;&amp; bash &quot;$(RUN_VERILATOR_SIM)&quot; \
+    --log &quot;$(SIM_LOG_FILE)&quot; --simulator &quot;$(SIMULATOR)&quot; --mode &quot;$(SIM_RUN_MODE)&quot; \
+    --seed &quot;$(SIM_SEED)&quot; --repro-target &quot;$(SIM_REPRO_TARGET)&quot; \
+    --testcase &quot;$(TESTCASE)&quot; --log-tag &quot;$(SIM_LOG_TAG)&quot; \
+    --bootrom &quot;$(BOOTROM_HEX)&quot; --cycles &quot;$(CPU_ONLY_CYCLES)&quot; \
+    --plusargs &quot;$(SIM_RUN_PLUSARGS)&quot; --stage-cmd &quot;$(SIM_REPRO_STAGE_CMD)&quot; \
+    --asic-rtl-dir &quot;$(CURDIR)&quot; -- \
+    $(VERILATOR_SIM_BIN) +VCD_FILE=$(SIM_VCD_FILE) +BOOTROM_HEX=$(BOOTROM_HEX) $(SIM_RUN_PLUSARGS)
+</code></pre>
+<p><code>sim_log_record.sh</code> builds the reproduce command from those values:</p>
+<pre><code class="language-bash">repro_make() {
+  local extra=&quot;&quot;
+  if [[ &quot;$repro_target&quot; == &quot;simulate-cpu-only&quot; || &quot;$repro_target&quot; == &quot;run-cpu-only&quot; ]]; then
+    extra=&quot; CPU_ONLY_CYCLES=${cycles}&quot;
+  fi
+  printf 'make %s SIMULATOR=%s TESTCASE=%s SIM_LOG_TAG=%s%s SIM_PLUSARGS=&quot;%s&quot;' \
+    &quot;$repro_target&quot; &quot;$simulator&quot; &quot;$testcase&quot; &quot;$log_tag&quot; &quot;$extra&quot; &quot;$plusargs&quot;
+}
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Prologue field</th>
+<th>Why it is there</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Simulator</code>, <code>Run mode</code></td>
+<td>directed-only, cpu-only, sdk-debug</td>
+</tr>
+<tr>
+<td><code>Seed (run metadata)</code></td>
+<td>log correlation only; the prologue says "RTL is deterministic"</td>
+</tr>
+<tr>
+<td><code>TESTCASE (Verilator define)</code></td>
+<td>the compiled-in testcase selection</td>
+</tr>
+<tr>
+<td><code>SIM_LOG_TAG</code></td>
+<td>log and VCD file names</td>
+</tr>
+<tr>
+<td><code>BOOTROM_HEX</code></td>
+<td>absolute path of the image actually loaded</td>
+</tr>
+<tr>
+<td><code>CPU_ONLY_CYCLES</code></td>
+<td>cpu-only runs: the cycle budget</td>
+</tr>
+<tr>
+<td><code>SIM_PLUSARGS</code></td>
+<td>the run-time switches, including <code>+DIRECTED_ONLY</code> / <code>+CPU_ONLY</code></td>
+</tr>
+<tr>
+<td><code>Pre-step (stage bootrom)</code></td>
+<td>the firmware staging command, which the prologue then executes</td>
+</tr>
+<tr>
+<td><code>REPRODUCE from ASIC_RTL/</code></td>
+<td><code>cd &lt;dir&gt; &amp;&amp; make &lt;target&gt; ...</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The epilogue repeats REPRODUCE after the exit code and prints the verbosity menu (<code>+VERBOSE_MMIO</code>, <code>+VERBOSE_AXI_MON</code>, <code>+VERBOSE_PC_TRACE</code>, <code>+VERBOSE_UART_MON</code>, <code>+VCD_DUMP_DEPTH=&lt;N&gt;</code>, <code>+NO_VCD</code>, <code>+QUIET_CHECKS</code>), so the next step is printed right under the failure.</p>
+<p>The targets are written to accept their own logged arguments. <code>simulate-directed-only</code> builds <code>+DIRECTED_ONLY $(filter-out +DIRECTED_ONLY,$(SIM_PLUSARGS))</code>, so feeding the logged <code>SIM_PLUSARGS="+DIRECTED_ONLY +NO_VCD"</code> back in does not duplicate the mode switch.</p>
+<p><strong>Figure 2: The debug loop.</strong></p>
+<figure class="diagram"><a href="fig/23_reproducible_debug_loops_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/23_reproducible_debug_loops_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<p>Rerunning without rebuilding is a separate target. <code>run-cpu-only</code> reuses <code>work/obj_dir/Vtb_asic_top</code> and stops with <code>[ERROR] Missing ... — run make simulate-cpu-only TESTCASE=... first</code> if the binary is absent. It still runs the stage command first, so the image matches the test.</p>
+<h2>Failure / Debug Story</h2>
+<p><strong>A header that described a step instead of doing it.</strong> <code>sim_log_record.sh</code> carries the history in a comment: the log header "used to mention staging but did not run it — stale bootrom.hex then breaks CPU-only checks (e.g. TESTCASE_AXI_AHB_SLOT_MATRIX_GPIO vs UART image)". A reproduce line is only as good as the state it assumes. The fix was to execute the stage command inside the prologue and stop the run with <code>[SIM-LOG] ERROR: bootrom stage command failed</code> if it fails.</p>
+<p><strong>Paths that depend on where you stand.</strong> The Makefile resolves everything it passes to the wrapper with <code>abspath</code>: artifact directory, bootrom, scripts, the CPU test directory. Even test discovery moved to Python because <code>$(shell ls|sed)</code> mangled Windows paths (the Makefile comment cites <code>\t</code> and <code>\b</code>).</p>
+<p><strong>Paths that depend on where the tree lives.</strong> The REPRODUCE line starts with <code>cd $(CURDIR)</code>, an absolute path. The archived SANITY_PRECHECK log in the repo says <code>cd /mnt/d/d_source_code/soc-platform/SoC64/Simple_RISCV_System/ASIC_RTL &amp;&amp; make ...</code>. That is a WSL path on one machine, and since 23 Sep 2026 the tree lives under <code>SoC64/Archive/</code>. The line is still a perfect description of what ran; it is no longer a command anyone can paste.</p>
+<p><strong>Figure 3: Where a REPRODUCE line goes stale.</strong></p>
+<figure class="diagram"><a href="fig/23_reproducible_debug_loops_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/23_reproducible_debug_loops_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Archived tree</th>
+<th>Current tree</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>REPRODUCE target</td>
+<td><code>simulate-*</code> or <code>run-cpu-only</code></td>
+<td>adds <code>run-directed-only</code> (rerun without rebuild)</td>
+</tr>
+<tr>
+<td>Seed</td>
+<td>metadata, not in REPRODUCE</td>
+<td><code>SIM_SEED=&lt;n&gt;</code> included in REPRODUCE</td>
+</tr>
+<tr>
+<td>Build profile</td>
+<td>n/a</td>
+<td><code>SOC64_MINIMAL_SOC=&lt;0/1&gt;</code> logged and included</td>
+</tr>
+<tr>
+<td>Binary command line</td>
+<td>not logged</td>
+<td><code>[SIM-LOG] Verilator command line:</code> logged</td>
+</tr>
+<tr>
+<td>Stage step</td>
+<td>executed by the prologue</td>
+<td>same</td>
+</tr>
+<tr>
+<td>Paths</td>
+<td>absolute <code>cd</code></td>
+<td>still absolute (<code>cd .../soc &amp;&amp; make -C .../soc ...</code>)</td>
+</tr>
+<tr>
+<td>Batch rerun</td>
+<td>regress targets</td>
+<td><code>scripts/run_failing_subset.sh</code> reruns a named set</td>
+</tr>
+</tbody>
+</table></div>
+<p>One small sign of accumulated plumbing in the current logs: <code>SIM_PLUSARGS: +DIRECTED_ONLY +DIRECTED_TEST=GPIO_CONTROL +NO_VCD +NO_VCD</code>. The same switch arrives twice through the layers of make variables. Harmless here, but a reminder to normalize arguments before logging them.</p>
+<p><strong>Figure 4: Log sections and who writes them.</strong></p>
+<figure class="diagram"><a href="fig/23_reproducible_debug_loops_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/23_reproducible_debug_loops_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>From <code>ASIC_RTL/</code> of the archived tree:</p>
+<pre><code class="language-bash"># Directed: rerun exactly, then with MMIO trace
+make simulate-directed-only SIMULATOR=VERILATOR TESTCASE=TESTCASE_GPIO_CONTROL SIM_LOG_TAG=DIRECTED_ONLY_GPIO_CONTROL SIM_PLUSARGS=&quot;+DIRECTED_ONLY +NO_VCD&quot;
+make simulate-directed-only TESTCASE=TESTCASE_GPIO_CONTROL SIM_PLUSARGS=&quot;+VERBOSE_MMIO&quot;
+
+# CPU: rebuild once, then iterate on firmware without rebuilding
+make -C ../software/testcases/simple_core_cpu_tests TEST=gpio_walk stage
+make simulate-cpu-only TESTCASE=TESTCASE_ALL CPU_ONLY_CYCLES=1500000 SIM_PLUSARGS=&quot;+NO_VCD&quot;
+make run-cpu-only TESTCASE=TESTCASE_ALL CPU_ONLY_CYCLES=1500000 SIM_PLUSARGS=&quot;+NO_VCD +VERBOSE_CPU_MMIO&quot;
+</code></pre>
+<ul>
+<li>Share the REPRODUCE line, not a screenshot.</li>
+<li>When pasting an old line, replace the <code>cd</code> path first; everything after <code>make</code> is portable.</li>
+<li>Copy the failing log into the bug before <code>make clean-artifacts</code>; that target empties <code>artifacts/</code>.</li>
+<li>CI calls the same make targets as developers; there is no CI-only simulation command.</li>
+<li>Check the tool version line (<code>Verilator 5.x ...</code> at the end of the log) when a rerun differs.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>Reproducibility is a property of the infrastructure, not of the bug. If the wrapper does not write the command, nobody will.</li>
+<li>A log must not describe a step it did not perform. Print it and run it, or do not print it.</li>
+<li>Log the inputs that change behaviour: testcase define, image, plusargs, cycles, profile. Log the seed only if the design uses it, and say so.</li>
+<li>Make every target accept its own logged arguments without side effects.</li>
+<li>Absolute paths make a log precise and a command fragile. Log both, or log the command relative to the repo root.</li>
+</ol>
+<h2>CTA</h2>
+<p>Open your newest failing log and look for a single line that reruns it. If there is none, add one to the wrapper this week. If there is one, try it from a fresh clone on another machine.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="22-rtl-vs-tb-vs-bridge-triage.html"><small>← #22</small>RTL vs Testbench vs Bridge: A Triage Framework</a><a class="next" href="24-ci-for-hardware-regressions.html"><small>#24 →</small>CI for Hardware Regressions: Azure Pipelines on Real Verilator</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

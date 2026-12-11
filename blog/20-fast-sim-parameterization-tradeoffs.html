@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#20 Fast Sim Parameterization: Trading Cycles for Confidence · SwapnaLoka Blog</title>
+<meta name="description" content="Our CPU regression ran every firmware test for 7,000,000 cycles. The fast variant ran 5 tests for 1,500,000 cycles. We put the fast one in PR CI on 27 May 2026 and replaced it with…">
+<meta property="og:title" content="#20 Fast Sim Parameterization: Trading Cycles for Confidence · SwapnaLoka Blog">
+<meta property="og:description" content="Our CPU regression ran every firmware test for 7,000,000 cycles. The fast variant ran 5 tests for 1,500,000 cycles. We put the fast one in PR CI on 27 May 2026 and replaced it with…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/20-fast-sim-parameterization-tradeoffs.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/20-fast-sim-parameterization-tradeoffs.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #20</p>
+    <p class="post__series">Sweat To Register To Reality · #20</p>
+    <h1>Fast Sim Parameterization: Trading Cycles for Confidence</h1>
+    <p class="post__meta">Simulation Performance / Regression Policy · Intermediate · 9 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="05-verilator-debug-workflow.html">05 Verilator debug workflow</a> · <a href="16-ip-tb-to-soc-regression-bridge.html">16 IP TB to SoC regression</a> · <a href="17-regression-summary-signal-to-noise.html">17 Regression summary</a> · <a href="24-ci-for-hardware-regressions.html">24 CI for hardware regressions</a> · 107 LPDDR5 128 MiB behavioural DRAM</p>
+<h2>Hook</h2>
+<p>Our CPU regression ran every firmware test for 7,000,000 cycles. The fast variant ran 5 tests for 1,500,000 cycles. We put the fast one in PR CI on 27 May 2026 and replaced it with the full run the next day.
+The knob was never the problem. Not writing down what the knob skips was.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> a full Verilator SoC regression is slow, so people want a fast variant. Fast variants quietly drop tests, cycles and hardware size.</li>
+<li><strong>Root cause:</strong> the speed knobs live in several places (Makefile variables, compile defines, plusargs) and each one removes a different kind of coverage.</li>
+<li><strong>Fix:</strong> every knob is a named Makefile variable or define with a comment, the regress loop rebuilds only when it must, and the fast/full split is a written CI policy.</li>
+<li><strong>Result:</strong> fast runs are for local iteration and coverage collection; merges are gated by the full test list. The xAI engine runs in a deliberately shrunken shape, and the golden model is written for that shape.</li>
+</ul>
+<h2>Context</h2>
+<p>This is the archived SoC64-M tree (<code>asic_top</code>, archived 23 Sep 2026). Simulation is Verilator 5 with <code>--timing</code>, driven by <code>ASIC_RTL/Makefile</code>. The same ideas carried into the current CVA6-based tree as <code>mini-regress</code> and <code>full-regress</code>.</p>
+<p><strong>Figure 1: Where each speed knob acts.</strong></p>
+<figure class="diagram"><a href="fig/20_fast_sim_parameterization_tradeoffs_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/20_fast_sim_parameterization_tradeoffs_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p>The Makefile defaults (<code>ASIC_RTL/Makefile</code>):</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Default</th>
+<th>Used by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CPU_ONLY_CYCLES</code></td>
+<td>20,000</td>
+<td>single <code>simulate-cpu-only</code> run</td>
+</tr>
+<tr>
+<td><code>CPU_REGRESS_CYCLES</code></td>
+<td>7,000,000</td>
+<td><code>cpu-regress</code> (all <code>test_*.c</code> except xAI, auto-discovered)</td>
+</tr>
+<tr>
+<td><code>CPU_REGRESS_TESTS_FAST</code></td>
+<td><code>gpio_walk sanity_precheck uart_hello lpddr5_behav dma_memcpy</code></td>
+<td><code>cpu-regress-fast</code></td>
+</tr>
+<tr>
+<td><code>CPU_REGRESS_CYCLES_FAST</code></td>
+<td>1,500,000</td>
+<td><code>cpu-regress-fast</code></td>
+</tr>
+<tr>
+<td><code>xai-cpu-regress</code> cycles</td>
+<td>20,000,000</td>
+<td>xAI firmware tests</td>
+</tr>
+<tr>
+<td><code>LPDDR5_SIZE_MB</code></td>
+<td>unset, so <code>soc_memory_cfg.svh</code> gives 128</td>
+<td>behavioural DRAM size</td>
+</tr>
+<tr>
+<td><code>VERILATOR_TRACE_DEPTH</code></td>
+<td>4</td>
+<td>VCD hierarchy depth</td>
+</tr>
+<tr>
+<td><code>SIM_PLUSARGS</code> in regress</td>
+<td><code>+NO_VCD</code></td>
+<td>no waveform file</td>
+</tr>
+</tbody>
+</table></div>
+<p>The fast target is one line:</p>
+<pre><code class="language-makefile">cpu-regress-fast:
+    $(MAKE) cpu-regress CPU_REGRESS_TESTS=&quot;$(CPU_REGRESS_TESTS_FAST)&quot; CPU_REGRESS_CYCLES=$(CPU_REGRESS_CYCLES_FAST) SIM_PLUSARGS=&quot;+NO_VCD&quot;
+</code></pre>
+<p>The regress loop avoids most rebuilds. For each CPU test it stages the firmware into <code>bootrom.hex</code>, works out the <code>TESTCASE</code> define, and only runs Verilator again when that define changes. Otherwise it calls <code>run-cpu-only</code>, which reuses <code>work/obj_dir/Vtb_asic_top</code> with the new bootrom.</p>
+<p><strong>Figure 2: The cpu-regress loop.</strong></p>
+<figure class="diagram"><a href="fig/20_fast_sim_parameterization_tradeoffs_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/20_fast_sim_parameterization_tradeoffs_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<p>Two knobs need care because their names suggest something else:</p>
+<ul>
+<li><strong><code>XAI_AI_FAST_SIM</code></strong> does not speed up a clock. In <code>asic_top.v</code> it overrides the AI engine to <code>NUM_CLUSTERS=2</code>, <code>CORES_PER_CLUSTER=2</code>, <code>MACS_PER_CORE=8</code>, <code>AI_FIFO_DEPTH=8</code>. The IP default is 8 x 8 x 2048 MACs with depth 16. <code>XAI_VISION=1</code> always adds it.</li>
+<li><strong><code>OPT_GLOBAL=-O0</code></strong> is not a speed setting. The Makefile forces it only on MSYS2/MinGW, because MinGW g++ "can fail silently compiling Verilator's runtime with -Os + -fcoroutines".</li>
+</ul>
+<h2>Failure / Debug Story</h2>
+<p>The CI history in <code>azure-pipelines.yml</code> is the clearest record of the trade-off:</p>
+<ul>
+<li><strong>27 May 2026:</strong> the first pipeline ran <code>directed-regress</code> plus <code>cpu-regress-fast</code> on every PR and the full <code>cpu-regress</code> nightly.</li>
+<li><strong>28 May 2026:</strong> "run full cpu-regress in PR/CI instead of fast smoke subset", so that "CPU coverage aligns with full regression expectations". The fast subset moved to the optional coverage job (<code>cpu-regress-fast</code> with <code>COVERAGE=1</code>).</li>
+<li><strong>17 Jun 2026 onwards:</strong> the CVA6-based tree took over CI with the same split under new names: <code>mini-regress</code> (minimal SoC profile) on PRs and <code>full-regress</code> with <code>XAI_VISION=1</code> on a schedule every second day.</li>
+</ul>
+<p>What the fast subset skipped is easy to list once you look. Of the 19 non-xAI CPU tests, 14 are not in the fast list, including both IRQ tests (<code>clint_timer_irq</code>, <code>uart_irq</code>), the DMA rule tests (<code>dma_region_limit</code>, <code>dma_dram_enable_gate</code>), <code>lpddr5_dma_pipeline</code> and all three AXI/AHB slot-matrix tests.</p>
+<p>The xAI shape has a subtler cost. <code>tb_xai_golden_accum_4words</code> hardcodes <code>macs_per_core = 8</code> and the core order 0, 2, 1, 3 of a 2 x 2 array. The SoC golden test is correct only for the fast-sim shape. That is fine as long as everyone knows that the full-size engine is never simulated at SoC level.</p>
+<p><strong>Figure 3: What a fast run cannot tell you.</strong></p>
+<figure class="diagram"><a href="fig/20_fast_sim_parameterization_tradeoffs_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/20_fast_sim_parameterization_tradeoffs_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Gate</th>
+<th>Archived tree, 27 May</th>
+<th>Archived tree, from 28 May</th>
+<th>Current tree</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PR</td>
+<td><code>directed-regress</code> + <code>cpu-regress-fast</code></td>
+<td><code>directed-regress</code> + full <code>cpu-regress</code></td>
+<td><code>mini-regress</code> (minimal profile)</td>
+</tr>
+<tr>
+<td>Scheduled</td>
+<td>full <code>cpu-regress</code> daily at 02:00</td>
+<td>same</td>
+<td><code>full-regress</code>, <code>XAI_VISION=1</code>, every 2nd day at 03:00</td>
+</tr>
+<tr>
+<td>Fast subset used for</td>
+<td>PR gate</td>
+<td>coverage collection only</td>
+<td>local iteration</td>
+</tr>
+<tr>
+<td>xAI engine size</td>
+<td>2 x 2 x 8 (fast-sim)</td>
+<td>same</td>
+<td>same define in <code>soc/Makefile</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: Choosing a gate.</strong></p>
+<figure class="diagram"><a href="fig/20_fast_sim_parameterization_tradeoffs_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/20_fast_sim_parameterization_tradeoffs_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>From <code>ASIC_RTL/</code> of the archived tree:</p>
+<pre><code class="language-bash">make cpu-regress-fast                         # 5 tests, 1.5M cycles, +NO_VCD
+make cpu-regress                              # all non-xAI CPU tests, 7M cycles
+make cpu-regress CPU_REGRESS_TESTS=&quot;uart_irq clint_timer_irq&quot;   # targeted full-cycle run
+make compile LPDDR5_SIZE_MB=8                 # smaller behavioural DRAM for local runs
+make run-cpu-only TESTCASE=TESTCASE_ALL CPU_ONLY_CYCLES=1500000 SIM_PLUSARGS=&quot;+NO_VCD&quot;
+</code></pre>
+<ul>
+<li>Write next to every <code>*_FAST</code> list which tests it drops and why that is acceptable.</li>
+<li>Never cut cycles on the only test that covers a feature.</li>
+<li>Give knobs honest names, or comment them: "fast sim" here means "smaller array".</li>
+<li>If a golden model depends on a fast-sim shape, say so in the golden model.</li>
+<li>Check the Verilator walltime line at the end of each log (<code>walltime ... s</code>); slower sims are a regression too.</li>
+<li>Use <code>run-cpu-only</code> after firmware-only edits; it needs an existing <code>work/obj_dir/Vtb_asic_top</code>.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>A fast regression is a different test plan. Treat its list and cycle budget as reviewed policy, not a Makefile detail.</li>
+<li>We moved the fast subset out of the PR gate after one day. Speed helps people iterate; it should not decide merges.</li>
+<li>Name knobs for what they do. <code>XAI_AI_FAST_SIM</code> shrinks the hardware; <code>-O0</code> on MinGW avoids a toolchain failure.</li>
+<li>Rebuild only when the compiled design changes. Staging a new bootrom into an existing binary is the cheapest speed-up we had.</li>
+<li>Shrunken hardware shapes leak into golden models. Document the dependency where the model lives.</li>
+</ol>
+<h2>CTA</h2>
+<p>Take your fast regression target and write one line per omitted test: why it is safe to skip on this gate. If you cannot write the line, the test belongs back in the gate.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="19-verification-helper-task-design.html"><small>← #19</small>Verification Helper Task Design: Building a TB Standard Library</a><a class="next" href="21-csr-smoke-to-e2e-golden.html"><small>#21 →</small>CSR Smoke to E2E Golden: Layering xAI Validation</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

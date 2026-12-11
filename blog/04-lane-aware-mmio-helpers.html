@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#4 Lane-Aware MMIO Helpers: Surviving 64-Bit Buses and 32-Bit CSRs · SwapnaLoka Blog</title>
+<meta name="description" content="axi_lite_master_write(addr, {32&#x27;h0, data}, 8&#x27;h0F, resp) is the line everybody copy-pastes for a 32-bit CSR. It works at +0x00, +0x08, +0x10. At +0x04 it does not fail. It…">
+<meta property="og:title" content="#4 Lane-Aware MMIO Helpers: Surviving 64-Bit Buses and 32-Bit CSRs · SwapnaLoka Blog">
+<meta property="og:description" content="axi_lite_master_write(addr, {32&#x27;h0, data}, 8&#x27;h0F, resp) is the line everybody copy-pastes for a 32-bit CSR. It works at +0x00, +0x08, +0x10. At +0x04 it does not fail. It…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/04-lane-aware-mmio-helpers.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/04-lane-aware-mmio-helpers.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #4</p>
+    <p class="post__series">Sweat To Register To Reality · #4</p>
+    <h1>Lane-Aware MMIO Helpers: Surviving 64-Bit Buses and 32-Bit CSRs</h1>
+    <p class="post__meta">SoC Verification · Intermediate · 8 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="02-axi-ahb-lane-bug-debug.html">02 AXI/AHB lane bug debug</a> · <a href="15-robust-result-readback-mixed-width.html">15 Robust result readback</a> · <a href="19-verification-helper-task-design.html">19 Verification helper task design</a> · 89 AXI64 to AHB32 CSR bridge</p>
+<h2>Hook</h2>
+<p><code>axi_lite_master_write(addr, {32'h0, data}, 8'h0F, resp)</code> is the line everybody copy-pastes for a 32-bit CSR.
+It works at <code>+0x00</code>, <code>+0x08</code>, <code>+0x10</code>. At <code>+0x04</code> it does not fail. It quietly writes a different register.
+The bridge picks the AHB word from the write strobes, not from the address.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> a 64-bit AXI master talks to 32-bit AHB CSRs. Every testcase author was handling the lane split by hand, slightly differently.</li>
+<li><strong>Root cause:</strong> the AXI-to-AHB bridge uses <code>wstrb</code> to choose the AHB word on writes and <code>addr[2]</code> to place read data on reads. A wrong strobe at an odd word offset redirects the write to the even word below it.</li>
+<li><strong>Fix:</strong> one helper layer (<code>xai_ai_csr_write/read</code>, <code>xai_ai_stream_write</code>, <code>tb_axi_rdata_word32</code>, <code>tb_xai_assemble_result64</code>) that encodes the lane rule once.</li>
+<li><strong>Result:</strong> xAI testcases such as <code>tc_xai_nn_simple_cnn</code> talk in registers, not strobes. Raw bus calls that remain are now visible exceptions.</li>
+</ul>
+<h2>Context</h2>
+<p>This is the SoC64 bring-up SoC with the simple RV64I core (now archived in <code>SoC64/Archive/Simple_RISCV_System</code>). The testbench drives the core's AXI master port (<code>core_aw*</code>, <code>core_w*</code>) with 64-bit data and an 8-bit <code>wstrb</code>. AXI slot 15 opens a window of 16 AHB slots, 4 KiB each. The xAI AI engine sits in AHB slot 6 at <code>0xA000_6000</code> with 32-bit CSRs.</p>
+<p>Two address bits matter:</p>
+<ul>
+<li><code>addr[2]</code> selects the lower or upper 32-bit lane of the 8-byte AXI word.</li>
+<li><code>wstrb[3:0]</code> vs <code>wstrb[7:4]</code> says which half carries valid write bytes.</li>
+</ul>
+<p><strong>Figure 1: Where the lane split happens (SoC64 simple-core SoC slice).</strong></p>
+<figure class="diagram"><a href="fig/04_lane_aware_mmio_helpers_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/04_lane_aware_mmio_helpers_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<h3>The bridge rule (<code>ASIC_RTL/src/axi_to_ahb_bridge.sv</code>)</h3>
+<pre><code class="language-systemverilog">// Upper AHB word when only high strobes are set (SW/SH/SB at +4..+7).
+wire wr_upper = (|wstrb_q[(AXI_DATA_WIDTH/8)-1:AHB_DATA_WIDTH/8]) &amp;&amp;
+                !(|wstrb_q[(AHB_DATA_WIDTH/8)-1:0]);
+// Read lane: place 32-bit hrdata in upper/lower half of 64-bit axi_rdata.
+wire rd_upper = addr_q[2];
+...
+ahb_haddr[2] = wr_upper;   // in S_WR_ADDR
+</code></pre>
+<p>The bridge comment also records that a full-width store (<code>wstrb=0xFF</code>) maps to a single AHB word using the low lane. Writes are steered by strobes. Reads are steered by address. That asymmetry is exactly what a hand-written testcase gets wrong.</p>
+<h3>AI engine CSR map (TB localparams, mirrored from <code>ai_engine_reg_map.v</code> and <code>docs/INTEGRATION.md</code>)</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Register</th>
+<th>Offset</th>
+<th><code>addr[2]</code></th>
+<th>Lane</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CTRL</td>
+<td>0x00</td>
+<td>0</td>
+<td>low</td>
+<td>enable, irq_en, start, soft_reset, clr bits 8/9</td>
+</tr>
+<tr>
+<td>CFG0</td>
+<td>0x04</td>
+<td>1</td>
+<td>high</td>
+<td>mode [7:0], vector_len [23:8], input_sel [25:24]</td>
+</tr>
+<tr>
+<td>TARGET</td>
+<td>0x08</td>
+<td>0</td>
+<td>low</td>
+<td>target_tops_x10</td>
+</tr>
+<tr>
+<td>STATUS</td>
+<td>0x10</td>
+<td>0</td>
+<td>low</td>
+<td>busy, done, overflow, ucode_loaded (bits 0..3)</td>
+</tr>
+<tr>
+<td>RESULT_LO</td>
+<td>0x14</td>
+<td>1</td>
+<td>high</td>
+<td>accumulator low</td>
+</tr>
+<tr>
+<td>RESULT_HI</td>
+<td>0x18</td>
+<td>0</td>
+<td>low</td>
+<td>accumulator high</td>
+</tr>
+<tr>
+<td>SAMPLES</td>
+<td>0x1C</td>
+<td>1</td>
+<td>high</td>
+<td>samples consumed</td>
+</tr>
+<tr>
+<td>STREAM_DATA</td>
+<td>0x38</td>
+<td>0</td>
+<td>low</td>
+<td>CPU operand push</td>
+</tr>
+</tbody>
+</table></div>
+<h3>The helper layer (<code>ASIC_Simulation/tb/tb_helpers.sv</code>)</h3>
+<pre><code class="language-systemverilog">// 32-bit CSR value from a 64-bit AXI read (lane selected by byte address bit[2]).
+function automatic logic [31:0] tb_axi_rdata_word32(
+  input logic [63:0] addr, input logic [63:0] rdata);
+  if (addr[2]) tb_axi_rdata_word32 = rdata[63:32];
+  else          tb_axi_rdata_word32 = rdata[31:0];
+endfunction
+
+// AHB-window CSR read: bridge may return the 32-bit word in either lane; OR both.
+function automatic logic [31:0] tb_axi_rdata_csr32(input logic [63:0] rdata);
+  tb_axi_rdata_csr32 = rdata[31:0] | rdata[63:32];
+endfunction
+
+task automatic xai_ai_csr_write(input logic [63:0] reg_addr, input logic [31:0] csr_val);
+  ...
+  if (reg_addr[2]) begin wdata = {csr_val, 32'h0}; strb = 8'hF0; end
+  else             begin wdata = {32'h0, csr_val}; strb = 8'h0F; end
+  axi_lite_master_write(reg_addr, wdata, strb, resp);
+  tb_check_axi_ok(&quot;xAI AI CSR write&quot;, resp);
+endtask
+</code></pre>
+<p><code>xai_ai_csr_read</code> reads 64 bits, checks the response and returns <code>tb_axi_rdata_word32(reg_addr, rd_data)</code>. <code>xai_ai_stream_write</code> applies the same rule to <code>TB_XAI_AI_REG_STREAM_DATA</code> and waits 16 clocks after each push. <code>tb_axi_rdata_csr32</code> is the "either lane" fallback; <code>lpddr5_behav_init</code> uses it to poll <code>STATUS.init_done</code>.</p>
+<p><strong>Figure 2: Write lane reconstruction vs read lane mux.</strong></p>
+<figure class="diagram"><a href="fig/04_lane_aware_mmio_helpers_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/04_lane_aware_mmio_helpers_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h3>The 64-bit result</h3>
+<p><code>tb_xai_assemble_result64</code> builds <code>{hi_w, lo_w}</code> from two lane-selected reads. It also carries a defensive rule: if the LO word reads <code>0x0000_040a</code> and HI is non-zero, prefer <code>{32'h0, hi_w}</code>. The code comment says this covers the <code>addr[2]</code> lane mux returning STATUS junk on LO. It is a workaround with a known signature, written down in one place, not a fix scattered across tests.</p>
+<h2>Failure / Debug Story</h2>
+<p>The integration notes for the xAI IP (<code>IP/xAI_VISION_Behavioural/docs/INTEGRATION.md</code>, "P1 — xAI CPU testcase CSR readback failure") record the symptom we kept hitting. CSR checks passed in the IP-level testcase, which uses a direct AHB BFM. The same checks through the full path (64-bit AXI → interconnect → AXI-to-AHB bridge → AHB slave) read back <code>0x00000000</code> for registers that were just written, such as CTRL and CFG0. The suspected cause was lane placement in the 64→32 conversion.</p>
+<p>The bridge RTL explains why CFG0 is the classic victim. CFG0 is at <code>+0x04</code>. A copy-pasted <code>{32'h0, data}</code> with <code>wstrb=0x0F</code> sets no upper strobes, so <code>wr_upper=0</code> and the bridge drives <code>haddr[2]=0</code>. The write lands on CTRL at <code>+0x00</code>. The response is OKAY. No error. Readback of CFG0 then shows its reset value, and CTRL now holds whatever CFG0 was meant to be.</p>
+<p>The read side fails the other way. The bridge places <code>hrdata</code> by <code>addr[2]</code> and leaves the other lane zero. A test that reads <code>+0x14</code> and looks at <code>rd_data[31:0]</code> sees zero, while the real value sits in <code>[63:32]</code>.</p>
+<p>Not every raw access is wrong. <code>tc_xai_vision_ai_e2e.svh</code> still polls <code>rd_data[3]</code> and <code>rd_data[1]</code> on raw reads of STATUS at <code>+0x10</code>. That works because <code>+0x10</code> is a low-lane offset. It works by luck of the offset, not by design, and it is the next thing to move to the helper.</p>
+<p><strong>Figure 3: Where the CFG0 value got lost.</strong></p>
+<figure class="diagram"><a href="fig/04_lane_aware_mmio_helpers_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/04_lane_aware_mmio_helpers_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AI CSR writes</td>
+<td>Raw <code>axi_lite_master_write</code> with hand-built data and strobe</td>
+<td><code>xai_ai_csr_write(reg, val)</code> derives lane from <code>reg[2]</code> and checks <code>resp</code></td>
+</tr>
+<tr>
+<td>AI CSR reads</td>
+<td><code>rd_data[31:0]</code> everywhere</td>
+<td><code>xai_ai_csr_read</code> returns the lane chosen by <code>addr[2]</code></td>
+</tr>
+<tr>
+<td>Operand push</td>
+<td>Force on <code>s_axis</code></td>
+<td><code>xai_ai_stream_write</code> to <code>STREAM_DATA (+0x38)</code> through the real bus</td>
+</tr>
+<tr>
+<td>64-bit result</td>
+<td>Two reads, ad hoc concatenation</td>
+<td><code>xai_ai_read_result64</code> → <code>tb_xai_assemble_result64</code></td>
+</tr>
+<tr>
+<td>Offsets</td>
+<td>Literals in each test</td>
+<td><code>TB_XAI_AI_REG_*</code> localparams; firmware <code>AI_REG_*</code> in <code>test_api_methods_common.h</code></td>
+</tr>
+<tr>
+<td>Firmware</td>
+<td>64-bit stores possible</td>
+<td><code>mmio32_write/read</code> (32-bit <code>sw</code>/<code>lw</code>), comment warns about <code>+4/+8</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: The helper layer as the only door to the bus.</strong></p>
+<figure class="diagram"><a href="fig/04_lane_aware_mmio_helpers_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/04_lane_aware_mmio_helpers_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>From <code>SoC64/Archive/Simple_RISCV_System/ASIC_RTL</code>, in an MSYS2 MINGW64 shell on Windows:</p>
+<pre><code class="language-bash">make simulate-directed-only TESTCASE=TESTCASE_XAI_NN_SIMPLE_CNN XAI_VISION=1 SIM_PLUSARGS=&quot;+NO_VCD +VERBOSE_MMIO&quot;
+# all xAI directed tests:
+make xai-directed-regress
+</code></pre>
+<p><code>XAI_VISION=1</code> adds <code>+define+ENABLE_XAI_VISION</code> and the xAI file lists; without it the xAI testcases stop with a <code>$fatal</code> that says so. <code>+VERBOSE_MMIO</code> prints every <code>[TB][MMIO] WRITE ... strb=0x..</code> line, so the strobe for each register is visible in the log.</p>
+<p>Checklist:
+- [ ] For every 32-bit CSR, write down <code>addr[2]</code> next to the offset in the register table.
+- [ ] Writes at <code>+0x4</code>/<code>+0xC</code>: strobe must be <code>0xF0</code>, data in <code>[63:32]</code>.
+- [ ] Reads: take the lane from <code>addr[2]</code>, never assume <code>[31:0]</code>.
+- [ ] Never use <code>wstrb=0xFF</code> for an AHB CSR; the bridge maps it to the low word.
+- [ ] Ban raw <code>axi_lite_master_*</code> in AI testcase bodies; grep for it in review.
+- [ ] When you add a register at an odd word offset, add a write-then-read probe of it and of its even neighbour.
+- [ ] Keep <code>TB_XAI_AI_REG_*</code>, firmware <code>AI_REG_*</code> and <code>INTEGRATION.md</code> in step.</p>
+<h2>Lessons</h2>
+<ol>
+<li>A bridge that steers writes by strobe and reads by address is legal and common. Your testbench must model both rules, not one.</li>
+<li>The dangerous offsets are the odd 32-bit words (<code>+0x04</code>, <code>+0x0C</code>, <code>+0x14</code>, <code>+0x1C</code>). A wrong strobe there does not error; it overwrites the neighbour.</li>
+<li>Always probe a neighbour register after a write. "CFG0 reads back reset value" is the symptom. "CTRL changed" is the proof.</li>
+<li>Helper functions are an API between verification and software. Encode bus physics once, then let test authors think in registers.</li>
+<li>A workaround with a known signature (<code>0x0000_040a</code>) belongs in one helper with a comment, not in every test.</li>
+<li>Passing raw accesses at even offsets are latent bugs. Move them before someone copies them to an odd offset.</li>
+</ol>
+<h2>CTA</h2>
+<p>Grep your testbench for hand-built <code>{32'h0, ...}</code> writes. For each one, check <code>addr[2]</code>. If any sit at an odd word offset, you have found your next "the IP is broken" ticket before it is filed.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="03-false-pass-testbench-lessons.html"><small>← #3</small>Why PASS Was Not Really PASS: Lessons from False-Positive Testbenches</a><a class="next" href="05-verilator-debug-workflow.html"><small>#5 →</small>From Waveforms to Root Cause: A Practical Verilator Debug Workflow</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

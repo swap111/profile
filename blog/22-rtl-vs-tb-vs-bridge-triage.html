@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#22 RTL vs Testbench vs Bridge: A Triage Framework · SwapnaLoka Blog</title>
+<meta name="description" content="CSR write returns OKAY. Readback on the CPU path is 0x00000000. The same check in the directed test passes. Three theories arrive in the first hour: the AI RTL is broken, the tes…">
+<meta property="og:title" content="#22 RTL vs Testbench vs Bridge: A Triage Framework · SwapnaLoka Blog">
+<meta property="og:description" content="CSR write returns OKAY. Readback on the CPU path is 0x00000000. The same check in the directed test passes. Three theories arrive in the first hour: the AI RTL is broken, the tes…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/22-rtl-vs-tb-vs-bridge-triage.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/22-rtl-vs-tb-vs-bridge-triage.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #22</p>
+    <p class="post__series">Sweat To Register To Reality · #22</p>
+    <h1>RTL vs Testbench vs Bridge: A Triage Framework</h1>
+    <p class="post__meta">Debug Methodology / SoC Integration · Advanced · 10 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="02-axi-ahb-lane-bug-debug.html">02 AXI-AHB lane bug</a> · <a href="03-false-pass-testbench-lessons.html">03 False-pass testbench lessons</a> · <a href="14-lessons-from-failed-sim-runs.html">14 Lessons from failed sim runs</a> · <a href="15-robust-result-readback-mixed-width.html">15 Mixed-width readback</a> · <a href="18-status-register-truthiness.html">18 Status register truthiness</a> · 89 AXI64 to AHB32 CSR bridge</p>
+<h2>Hook</h2>
+<p>CSR write returns OKAY. Readback on the CPU path is <code>0x00000000</code>. The same check in the directed test passes.
+Three theories arrive in the first hour: the AI RTL is broken, the testcase is wrong, the bridge eats lanes. On this SoC the answer was "the bridge, and the slave too": the fix commit names both. A fixed order of questions is how you reach an answer like that without guessing.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> integration bugs in a 64-bit AXI to 32-bit AHB SoC look the same whether they live in the peripheral RTL, the bridge, the testbench or the firmware.</li>
+<li><strong>Root cause:</strong> each layer can produce "write OK, read wrong". A directed test and a CPU test stress different parts of the same path.</li>
+<li><strong>Fix:</strong> a triage order: route first, then directed vs CPU, then lane and strobe evidence, then the slave, and only then the datapath.</li>
+<li><strong>Result:</strong> three real cases on this SoC split cleanly into bridge plus slave strobe, slave protocol, and testbench monitor.</li>
+</ul>
+<h2>Context</h2>
+<p>This is the archived SoC64-M SoC (<code>asic_top</code>, archived 23 Sep 2026). The directed TB and the CPU reach peripherals through the same core AXI port, interconnect and bridge. The difference is who drives the port and how:</p>
+<ul>
+<li><strong>Directed:</strong> <code>axi_lite_master_write</code> forces <code>core_aw*</code> and <code>core_w*</code> with the exact register address. <code>xai_ai_csr_write</code> puts the data in the lane chosen by <code>addr[2]</code> and sets <code>wstrb</code> to <code>0x0F</code> or <code>0xF0</code>.</li>
+<li><strong>CPU:</strong> the RISC-V core issues the store. The bridge's own comment states that the core "may emit bus-width-aligned awaddr for narrow stores (e.g. awaddr=0x...000 with wstrb=0xF0 for a 32-bit write at +4)".</li>
+</ul>
+<p><strong>Figure 1: Same fabric, two drivers.</strong></p>
+<figure class="diagram"><a href="fig/22_rtl_vs_tb_vs_bridge_triage_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/22_rtl_vs_tb_vs_bridge_triage_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p>The triage order, with the evidence each step needs:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Question</th>
+<th>Evidence</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Did the access reach the right slot?</td>
+<td><code>[AXI-ROUTE-AW/AR]</code> lines, fatal "route mismatch"</td>
+<td><code>+VERBOSE_AXI_MON</code>, <code>tb_asic_top.sv</code> monitor</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Does directed pass where CPU fails?</td>
+<td>Same register, both modes</td>
+<td><code>simulate-directed-only</code> vs CPU test</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Do address and strobes differ between the two?</td>
+<td><code>awaddr</code>, <code>wstrb</code>, <code>ahb_haddr[2]</code>, <code>wr_upper</code>, <code>rd_upper</code></td>
+<td><code>+VERBOSE_MMIO</code>, one VCD</td>
+</tr>
+<tr>
+<td>4</td>
+<td>Does the slave capture what the bus presents?</td>
+<td><code>reg_wr_en</code>, <code>reg_wr_strb</code>, <code>reg_wr_addr</code></td>
+<td>VCD of <code>ahb_lite_ai_ctrl</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td>Is the TB observing the right beat?</td>
+<td>monitor sampling point (AW vs W), check helper used</td>
+<td><code>tb_asic_top.sv</code>, testcase</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Only now: is the datapath wrong?</td>
+<td>golden compare</td>
+<td><code>tb_check_u64_fatal</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The route monitor (step 1) runs on every core transaction. It computes the expected AXI slot from the address and calls <code>$fatal</code> if the handshake landed on another slot or on more than one:</p>
+<pre><code class="language-systemverilog">if (exp_aw_slot &gt;= 1 &amp;&amp; exp_aw_slot &lt;= 15 &amp;&amp; aw_hs_slot != exp_aw_slot) begin
+  $fatal(1, &quot;[FAIL] AW route mismatch: addr=0x%016x exp_slot=%0d got_slot=%0d&quot;,
+         i_dut.core_awaddr, exp_aw_slot, aw_hs_slot);
+end
+</code></pre>
+<p><strong>Figure 2: The decision tree.</strong></p>
+<figure class="diagram"><a href="fig/22_rtl_vs_tb_vs_bridge_triage_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/22_rtl_vs_tb_vs_bridge_triage_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p><strong>Case 1: Directed PASS, CPU FAIL (May 2026).</strong> <code>INTEGRATION.md</code> recorded issue P1: the <code>xai_ai_engine_csr</code> CPU test read <code>0x00000000</code> for CTRL and CFG0 right after writing them, while the directed test passed and non-xAI CPU tests passed. In triage terms, step 2 points at the path and step 3 at the difference: the bridge ignored <code>wstrb</code>, so a CPU store with high strobes was sent as the wrong AHB word with the wrong data, and read data always came back in the low lane. Step 4 is where the second bug sat: in <code>ahb_lite_ai_ctrl.v</code>, <code>reg_wr_strb</code> was combinational from <code>hsize</code> and collapsed to byte-only when the bus went idle, so only byte 0 of each CSR was written. One commit (26 May 2026) fixed both. The verdict was "bridge <strong>and</strong> slave", not "bridge, not RTL".</p>
+<p><strong>Case 2: Slave protocol (May 2026).</strong> The <code>INTEGRATION.md</code> change log for 25 May lists a "pre-existing AHB protocol bug" in <code>ahb_lite_ai_ctrl.v</code>: the read path was made combinational and write-data sampling corrected. A bug in the slave's own AHB timing affects every master, so it does not show the directed-vs-CPU split. That absence is itself evidence for step 4.</p>
+<p><strong>Case 3: Testbench observation (July 2026).</strong> The commit "Fix AXI/AHB MMIO zero write-readback and GPIO TB false passes" changed the CPU-only monitor in <code>tb_asic_top.sv</code> to take GPIO/UART write data from the W beat with its strobe lanes, not from the AW handshake. Its comment explains why: "narrow SW @ +4 places bytes in upper lanes". The same commit hardened UART <code>wstrb</code> decode and the reserved-slot stubs in RTL. One symptom, two layers.</p>
+<p><strong>Figure 3: Where Case 1 lost the value.</strong></p>
+<figure class="diagram"><a href="fig/22_rtl_vs_tb_vs_bridge_triage_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/22_rtl_vs_tb_vs_bridge_triage_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Theories debated in parallel</td>
+<td>Fixed step order: route, mode split, lane/strobe, slave, TB, datapath</td>
+</tr>
+<tr>
+<td>"Directed passes, so the RTL is fine"</td>
+<td>Directed passing proves the slot and the slave for exact, lane-matched accesses only</td>
+</tr>
+<tr>
+<td>Bridge used low data lane, no <code>wstrb</code></td>
+<td><code>wr_upper</code> from captured <code>wstrb</code>, <code>ahb_haddr[2] = wr_upper</code>, read data placed by <code>addr_q[2]</code></td>
+</tr>
+<tr>
+<td>Slave strobe combinational</td>
+<td>Slave strobe registered with the write phase</td>
+</tr>
+<tr>
+<td>TB monitor sampled data at AW</td>
+<td>TB monitor samples W beats by strobe lane</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: Three cases, three layers.</strong></p>
+<figure class="diagram"><a href="fig/22_rtl_vs_tb_vs_bridge_triage_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/22_rtl_vs_tb_vs_bridge_triage_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>From <code>ASIC_RTL/</code> of the archived tree:</p>
+<pre><code class="language-bash"># Step 1: route monitor on every core transaction
+make simulate-directed-only TESTCASE=TESTCASE_AXI_AHB_SLOT_MATRIX SIM_PLUSARGS=&quot;+VERBOSE_AXI_MON&quot;
+
+# Step 2: same register, both modes
+make simulate-directed-only XAI_VISION=1 TESTCASE=TESTCASE_XAI_AI_ENGINE_CSR SIM_PLUSARGS=&quot;+VERBOSE_MMIO&quot;
+make xai-cpu-regress XAI_VISION_REGRESS_TESTS=xai_ai_engine_csr
+
+# Step 3: one waveform with bridge and slave visible (drop +NO_VCD, deepen trace)
+make simulate-directed-only XAI_VISION=1 TESTCASE=TESTCASE_XAI_AI_ENGINE_CSR VERILATOR_TRACE_DEPTH=8
+</code></pre>
+<ul>
+<li>Always run the same register check in directed and CPU mode before filing an IP bug.</li>
+<li>Capture <code>awaddr</code>, <code>wstrb</code>, <code>ahb_haddr[2]</code>, <code>hwdata</code>, <code>reg_wr_strb</code> and <code>axi_rdata</code> in one waveform.</li>
+<li>If directed and CPU differ only in address alignment or strobes, stop and look at the bridge.</li>
+<li>A fix in one layer does not clear the others. Case 1 needed two.</li>
+<li>Record the layer in the issue title and the commit message.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>Triage is cheaper than parallel guessing. Agree on the order of questions before anyone opens RTL.</li>
+<li>Directed vs CPU is the strongest discriminator on a mixed-width SoC, because the two drive the same port differently.</li>
+<li>"Not the RTL" is a premature verdict. Our clearest bridge bug came with a slave bug attached.</li>
+<li>Check the route before the data. A misrouted access makes every later step misleading.</li>
+<li>The testbench is a layer too. If the monitor samples the wrong beat, a correct DUT looks wrong and a wrong DUT looks right.</li>
+</ol>
+<h2>CTA</h2>
+<p>Write your SoC's triage order on one page: which question first, which evidence, which plusarg or waveform signal answers it. Use it on the next bug before anyone proposes a fix.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="21-csr-smoke-to-e2e-golden.html"><small>← #21</small>CSR Smoke to E2E Golden: Layering xAI Validation</a><a class="next" href="23-reproducible-debug-loops.html"><small>#23 →</small>Reproducible Debug Loops: One Command to Failure</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

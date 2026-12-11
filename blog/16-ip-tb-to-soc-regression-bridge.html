@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#16 From IP Testbench to SoC Regression: Bridging xAI Vision · SwapnaLoka Blog</title>
+<meta name="description" content="The xAI vision + AI engine package passed its own integrated testbench. The first time we compiled it inside the SoC, the module name in asic_top.v was wrong, the ports were name…">
+<meta property="og:title" content="#16 From IP Testbench to SoC Regression: Bridging xAI Vision · SwapnaLoka Blog">
+<meta property="og:description" content="The xAI vision + AI engine package passed its own integrated testbench. The first time we compiled it inside the SoC, the module name in asic_top.v was wrong, the ports were name…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/16-ip-tb-to-soc-regression-bridge.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/16-ip-tb-to-soc-regression-bridge.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #16</p>
+    <p class="post__series">Sweat To Register To Reality · #16</p>
+    <h1>From IP Testbench to SoC Regression: Bridging xAI Vision</h1>
+    <p class="post__meta">SoC Integration / Build Flow · Intermediate · 9 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="11-tests-that-catch-integration-bugs.html">11 Tests that catch integration bugs</a> · <a href="15-robust-result-readback-mixed-width.html">15 Mixed-width readback</a> · <a href="20-fast-sim-parameterization-tradeoffs.html">20 Fast-sim parameterization</a> · <a href="21-csr-smoke-to-e2e-golden.html">21 CSR smoke to E2E golden</a> · <a href="28-integration-ready-ip-definition.html">28 Integration-ready IP</a></p>
+<h2>Hook</h2>
+<p>The xAI vision + AI engine package passed its own integrated testbench. The first time we compiled it inside the SoC, the module name in <code>asic_top.v</code> was wrong, the ports were named differently, the TB helpers pointed at signals that did not exist, and the package root in the Makefile pointed at the wrong directory.
+None of that is RTL logic. All of it blocks integration. The bridge between an IP testbench and a SoC regression is a deliverable, and it decays if nobody owns it.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> IP-level green did not mean SoC-level green. The gap was filelists, defines, names, hierarchical TB references and bus path behaviour.</li>
+<li><strong>Root cause:</strong> the IP was verified with its own top (<code>tb_xai_vision_integrated</code>) and its own BFMs. The SoC reaches it through AXI, the AXI-to-AHB bridge and the AHB slot decoder.</li>
+<li><strong>Fix:</strong> one switch (<code>XAI_VISION=1</code>), one flat RTL-only filelist (<code>xai_vision_all.f</code>), a set of SoC testcases (<code>tc_xai_*.svh</code>) with CPU mirrors (<code>test_xai_*.c</code>), and regress targets.</li>
+<li><strong>Result:</strong> 13 xAI directed testcases and 12 CPU firmware mirrors run in the SoC. Later, moving the tree into an archive broke two relative paths, which shows the bridge needs upkeep.</li>
+</ul>
+<h2>Context</h2>
+<p>The IP is <code>SoC64/IP/xAI_VISION_Behavioural</code>. Its top, <code>xai_vision_ahb_top</code>, has two AHB-Lite slave ports. The vision port goes through <code>ahb_to_axi_lite_bridge</code> into <code>video_pipeline_axi_top</code>; the AI port goes natively into <code>axi_ai_engine_top</code>. The vision pipeline feeds the AI engine's operand input directly over the <code>ai_opmem_*</code> bus.</p>
+<p>In the SoC64-M SoC (<code>asic_top</code>, archived 23 Sep 2026) the two ports occupy AHB slots 5 and 6. Without <code>ENABLE_XAI_VISION</code> those slots are stubs that answer with an AHB ERROR response.</p>
+<p><strong>Figure 1: The IP inside the SoC.</strong></p>
+<figure class="diagram"><a href="fig/16_ip_tb_to_soc_regression_bridge_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/16_ip_tb_to_soc_regression_bridge_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<p>The IRQ lines are worth a note. In <code>asic_top.v</code> they are declared and connected to the IP but not to the PLIC; the PLIC sources are <code>{uart_irq, gpio_irq, ext_interrupts[29:0]}</code>. The TB observes them through hierarchical references (<code>tb_xai_irq_ai_done()</code>). <code>OPEN_TASKS.md</code> lists "wire xAI completion → PLIC → handler" as Phase 2 work.</p>
+<h2>How It Works</h2>
+<p>One Makefile switch pulls the IP in (<code>ASIC_RTL/Makefile</code>):</p>
+<pre><code class="language-makefile">XAI_PKG_ROOT ?= $(abspath ../../IP/xAI_VISION_Behavioural)
+ifneq ($(XAI_VISION),)
+  XAI_VISION_DEFINES = +define+ENABLE_XAI_VISION +define+XAI_VISION_COHESIVE +define+XAI_AI_FAST_SIM
+  XAI_VISION_FILELIST = -F $(XAI_PKG_ROOT)/sim/filelists/xai_vision_all.f
+  MIPI_CSI2_ROOT ?= $(abspath ../../IP/MIPI_CSI-2/Behavioural_RTL)
+  XAI_TB_EXTRA = -F $(MIPI_CSI2_ROOT)/sim/filelists/mipi_csi2_stack.f
+  ifdef USE_LEGACY_MIPI_PIXEL_BFM
+    XAI_TB_EXTRA += $(XAI_PKG_ROOT)/AXI_Vision_Pipeline/tb/common/mipi_camera_bfm.v
+  endif
+endif
+</code></pre>
+<p>The pieces and what each one owns:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>File</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Switch</td>
+<td><code>ASIC_RTL/Makefile</code></td>
+<td><code>XAI_VISION=1</code>, defines, filelists, <code>xai-directed-regress</code>, <code>xai-cpu-regress</code></td>
+</tr>
+<tr>
+<td>RTL list</td>
+<td><code>sim/filelists/xai_vision_all.f</code></td>
+<td>27 RTL files, no TB, no nested <code>-f</code></td>
+</tr>
+<tr>
+<td>IP-only list</td>
+<td><code>sim/filelists/xai_vision_integrated.f</code></td>
+<td>Same RTL plus one <code>-F</code> to the MIPI stack and the IP TB/BFMs</td>
+</tr>
+<tr>
+<td>SoC top</td>
+<td><code>ASIC_RTL/asic_top.v</code></td>
+<td>Instantiates <code>i_xai_cohesive</code> on AHB slots 5/6</td>
+</tr>
+<tr>
+<td>Fast-sim size</td>
+<td><code>+define+XAI_AI_FAST_SIM</code></td>
+<td>2 clusters x 2 cores x 8 MACs, FIFO depth 8 (default 8 x 8 x 2048, depth 16)</td>
+</tr>
+<tr>
+<td>TB glue</td>
+<td><code>tb/tb_xai_vision_helpers.svh</code>, <code>tb/tb_helpers.sv</code></td>
+<td>Hierarchical probes, MIPI frame drive, CSR helpers</td>
+</tr>
+<tr>
+<td>Tests</td>
+<td><code>testcases/tc_xai_*.svh</code> (13)</td>
+<td>SoC directed</td>
+</tr>
+<tr>
+<td>Firmware</td>
+<td><code>software/testcases/simple_core_cpu_tests/test_xai_*.c</code> (12)</td>
+<td>CPU mirrors</td>
+</tr>
+</tbody>
+</table></div>
+<p>The IP standalone flow is separate: <code>sim/integration/run_integrated_verilator.ps1</code> builds <code>tb_xai_vision_integrated</code> from <code>xai_vision_integrated.f</code> with four testcases (vision-to-AI E2E, CPU operand load, XBAR feedback, mux source switch).</p>
+<p><strong>Figure 2: Two tops, one RTL list.</strong></p>
+<figure class="diagram"><a href="fig/16_ip_tb_to_soc_regression_bridge_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/16_ip_tb_to_soc_regression_bridge_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p><code>INTEGRATION.md</code> keeps a dated list of "SOC integration fixes" from 25 May 2026. Every item is glue, not logic:</p>
+<ul>
+<li><code>ASIC_RTL/Makefile</code>: the package root, the filelist name and the BFM path were wrong.</li>
+<li><code>asic_top.v</code>: it instantiated <code>xai_cohesive_ahb_top</code>; the module is <code>xai_vision_ahb_top</code>. Clock, reset, port prefixes (<code>vis_h*</code>, <code>ai_h*</code>) and IRQ names also changed.</li>
+<li><code>tb_xai_vision_helpers.svh</code>: hierarchical references did not match the RTL signal names.</li>
+<li><code>xai_vision_all.f</code>: created as a flat, RTL-only list "(no nested <code>-f</code> includes)" for SoC use.</li>
+<li><code>test_api_methods_common.h</code>: <code>mmio32_read</code>/<code>mmio32_write</code> had to move above their first use.</li>
+<li><code>ahb_lite_ai_ctrl.v</code>: an AHB protocol bug in the read path and write sampling.</li>
+</ul>
+<p>The next day the CPU path exposed the bridge lane bug described in article 15: directed CSR tests passed, CPU readback returned zero. The IP testbench could never have shown it, because its AHB BFM never went through a 64-bit to 32-bit bridge.</p>
+<p>Then the tree moved. When the simple-core SoC was archived under <code>SoC64/Archive/</code>, two relative defaults went stale: the archived Makefile's <code>XAI_PKG_ROOT</code> (<code>../../IP/...</code>) now points inside <code>Archive/</code>, and the IP's own forwarding <code>Makefile</code> still points <code>SOC_RTL_DIR</code> at <code>../../Simple_RISCV_System/ASIC_RTL</code>. Nothing in the RTL changed, and the build broke anyway.</p>
+<p><strong>Figure 3: Where IP-green and SoC-green diverge.</strong></p>
+<figure class="diagram"><a href="fig/16_ip_tb_to_soc_regression_bridge_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/16_ip_tb_to_soc_regression_bridge_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>IP verified only with its own BFM top</td>
+<td>Same RTL also compiled into <code>asic_top</code> with <code>XAI_VISION=1</code></td>
+</tr>
+<tr>
+<td>Filelist with nested includes</td>
+<td><code>xai_vision_all.f</code>: flat, RTL only</td>
+</tr>
+<tr>
+<td>TB forces on <code>s_axis_*</code> for CPU operands</td>
+<td><code>REG_STREAM_DATA</code> (0x38) written through the core AXI master; force path kept behind <code>+XAI_S_AXIS_OPERAND</code> for debug</td>
+</tr>
+<tr>
+<td>One test per feature at IP level</td>
+<td><code>tc_xai_*</code> directed plus <code>test_xai_*</code> CPU mirror at SoC level</td>
+</tr>
+<tr>
+<td>Paths assumed a fixed tree layout</td>
+<td>Still assumed; the archive move broke them (fix: pass <code>XAI_PKG_ROOT</code> explicitly)</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: The bridge as a checklist pipeline.</strong></p>
+<figure class="diagram"><a href="fig/16_ip_tb_to_soc_regression_bridge_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/16_ip_tb_to_soc_regression_bridge_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>From <code>ASIC_RTL/</code> of the archived tree (pass the package roots explicitly after the archive move):</p>
+<pre><code class="language-bash">X=XAI_PKG_ROOT=/path/to/SoC64/IP/xAI_VISION_Behavioural
+M=MIPI_CSI2_ROOT=/path/to/SoC64/IP/MIPI_CSI-2/Behavioural_RTL
+
+# CSR smoke first
+make simulate-directed-only XAI_VISION=1 $X $M TESTCASE=TESTCASE_XAI_AI_ENGINE_CSR SIM_PLUSARGS=&quot;+NO_VCD&quot;
+
+# All xAI directed tests, then CPU mirrors
+make xai-directed-regress $X $M
+make xai-cpu-regress $X $M
+</code></pre>
+<p>IP standalone (PowerShell, from the IP root): <code>.\sim\integration\run_integrated_verilator.ps1 -Testcase CPU_LOAD_OPERAND</code></p>
+<ul>
+<li><code>grep -c '^-f\|^-F' sim/filelists/xai_vision_all.f</code> must print 0.</li>
+<li>Run the CSR smoke (<code>tc_xai_ai_engine_csr</code>) before any golden or E2E test.</li>
+<li>Diff the IP top's port list against the SoC instantiation whenever the IP changes.</li>
+<li>Check that every hierarchical path in the TB helpers still exists (<code>i_dut.i_xai_cohesive.*</code>).</li>
+<li>Keep the regress list and the firmware set in sync. <code>XAI_VISION_REGRESS_TESTS</code> includes <code>xai_nn_simple_cnn</code>, which has no <code>test_xai_*.c</code> mirror, so <code>xai-cpu-regress</code> cannot stage it.</li>
+<li>After moving a tree, rebuild once from a clean clone before calling it done.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>IP sign-off is necessary; SoC sign-off is what the product needs. Budget for the glue.</li>
+<li>Most first-compile failures are names, ports and paths. A diffable port list prevents half of them.</li>
+<li>A flat RTL-only filelist is the contract between the IP and every consumer.</li>
+<li>Only the SoC path exercises the real bus. CPU firmware tests found what the IP BFM could not.</li>
+<li>Relative paths are a dependency on the directory layout. Moving a tree is a change that needs a regression run.</li>
+</ol>
+<h2>CTA</h2>
+<p>Before you call an IP "integrated", write down the exact <code>make</code> line that compiles it inside the SoC top and runs one CPU firmware test against it. If you cannot write that line, it is not integrated yet.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="15-robust-result-readback-mixed-width.html"><small>← #15</small>Robust Result Readback on Mixed-Width Buses</a><a class="next" href="17-regression-summary-signal-to-noise.html"><small>#17 →</small>Regression Summary: Turning Log Noise into Signal</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

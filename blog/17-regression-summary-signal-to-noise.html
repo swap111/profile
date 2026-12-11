@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#17 Regression Summary: Turning Log Noise into Signal · SwapnaLoka Blog</title>
+<meta name="description" content="Take a CPU test whose firmware never writes a pass or fail marker. The testbench prints TBRESULT UNKNOWN. In our archived flow, the regress console then printed UNKNOWN and t…">
+<meta property="og:title" content="#17 Regression Summary: Turning Log Noise into Signal · SwapnaLoka Blog">
+<meta property="og:description" content="Take a CPU test whose firmware never writes a pass or fail marker. The testbench prints TBRESULT UNKNOWN. In our archived flow, the regress console then printed UNKNOWN and t…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/17-regression-summary-signal-to-noise.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/17-regression-summary-signal-to-noise.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #17</p>
+    <p class="post__series">Sweat To Register To Reality · #17</p>
+    <h1>Regression Summary: Turning Log Noise into Signal</h1>
+    <p class="post__meta">Verification Infrastructure / CI · Intermediate · 9 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="03-false-pass-testbench-lessons.html">03 False-pass testbench lessons</a> · <a href="14-lessons-from-failed-sim-runs.html">14 Lessons from failed sim runs</a> · <a href="19-verification-helper-task-design.html">19 Verification helper design</a> · <a href="23-reproducible-debug-loops.html">23 Reproducible debug loops</a> · <a href="24-ci-for-hardware-regressions.html">24 CI for hardware regressions</a> · 128 Regress log format contract</p>
+<h2>Hook</h2>
+<p>Take a CPU test whose firmware never writes a pass or fail marker. The testbench prints <code>[TB][RESULT] UNKNOWN</code>. In our archived flow, the regress console then printed UNKNOWN and the summary file printed PASS.
+Both tools read the same log. They disagreed because a third tool had written a line into it.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> dozens of logs, each with many <code>[PASS]</code> sub-steps, and a CI gate that only reads one <code>OVERALL:</code> line per summary file.</li>
+<li><strong>Root cause:</strong> in the archived tree, the log epilogue appended <code>[TB][RESULT] TEST PASS</code> whenever the simulator exited 0, even after the TB had printed <code>UNKNOWN</code>. The CPU parser checked for <code>TEST PASS</code> before it checked for <code>UNKNOWN</code>.</li>
+<li><strong>Fix:</strong> in the current tree, the epilogue checks for <code>UNKNOWN</code> first and writes <code>TEST FAIL</code> for a CPU run that ended without a marker. The summary counts UNKNOWN and missing logs as failures, and exits non-zero.</li>
+<li><strong>Result:</strong> one line per summary file is enough for CI, and a detailed report next to it lists the expected-vs-actual checks for each test.</li>
+</ul>
+<h2>Context</h2>
+<p>The simple-core SoC64-M tree (archived 23 Sep 2026) writes one log per test into <code>ASIC_Simulation/artifacts/</code>. <code>scripts/regress_summary.py</code> reads them and writes two files: <code>cpu_regress_summary.txt</code> and <code>directed_regress_summary.txt</code>. Azure CI then greps for <code>OVERALL: FAIL</code>.</p>
+<p>Log names are fixed by the Makefile, so the parser never has to search:</p>
+<pre><code class="language-text">tb_asic_top_VERILATOR_CPU_ONLY_&lt;test&gt;.log          (CPU firmware tests)
+tb_asic_top_VERILATOR_DIRECTED_ONLY_&lt;NAME&gt;.log     (directed testcases)
+</code></pre>
+<p><strong>Figure 1: From logs to one gate line.</strong></p>
+<figure class="diagram"><a href="fig/17_regression_summary_signal_to_noise_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/17_regression_summary_signal_to_noise_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p><strong>Who writes the verdict line.</strong> Three places write <code>[TB][RESULT]</code>:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Writer</th>
+<th>When</th>
+<th>Line</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tb_asic_top.sv</code> directed path</td>
+<td>testcase returned without <code>$fatal</code></td>
+<td><code>[TB][RESULT] TEST PASS: directed</code></td>
+</tr>
+<tr>
+<td><code>tb_asic_top.sv</code> CPU-only path</td>
+<td>after <code>CPU_ONLY_CYCLES</code></td>
+<td><code>PASS (GPIO marker 0xA5)</code>, <code>FAIL (GPIO marker 0x5A)</code> or <code>UNKNOWN (no GPIO pass/fail marker 0xA5/0x5A)</code></td>
+</tr>
+<tr>
+<td><code>sim_log_record.sh</code> epilogue</td>
+<td>after the simulator exits</td>
+<td>adds <code>TEST PASS</code> (exit 0) or <code>TEST FAIL</code> with the last fatal line (exit non-zero) if missing</td>
+</tr>
+</tbody>
+</table></div>
+<p>Firmware sets the marker through <code>test_pass()</code> / <code>test_fail()</code> in <code>software/drivers/test_api_methods_common.h</code>, which print <code>[PASS]</code>/<code>[FAIL]</code> on the UART and write <code>0xA5</code>/<code>0x5A</code> to <code>GPIO_DATA</code>.</p>
+<p><strong>How the parser decides.</strong> <code>parse_directed_log</code> looks for <code>[TB][RESULT] TEST PASS</code>, then <code>TEST FAIL</code>, then any <code>[FAIL]</code> or simulator error, then falls back to counting bare <code>[PASS]</code> lines, then UNKNOWN. <code>parse_cpu_log</code> has a longer ordered list (simulator error, <code>[TB][RESULT] FAIL</code>, fatal, 0x5A marker, <code>[TB][RESULT] PASS</code>, <code>TEST PASS</code>, <code>UNKNOWN</code>, 0xA5 marker, UART lines, bare <code>[PASS]</code>, exit code 0). First match wins.</p>
+<p><strong>How the summary decides.</strong></p>
+<pre><code class="language-python">overall = &quot;PASS&quot; if n_fail == 0 and n_unk == 0 and n_pass &gt; 0 else &quot;FAIL&quot;
+...
+return 0 if overall == &quot;PASS&quot; else 1
+</code></pre>
+<p>A missing log becomes <code>FAIL  missing log</code>. An empty list cannot pass (<code>n_pass &gt; 0</code>). The real file looks like this (from the current tree's artifacts):</p>
+<pre><code class="language-text">Directed Regression Summary
+Generated: 2026-09-08 09:17:56 UTC
+Simulator: verilator
+Total: 22  Pass: 22  Fail: 0  Unknown: 0
+OVERALL: PASS
+</code></pre>
+<p><strong>Figure 2: CPU-run verdict path in the archived tree.</strong></p>
+<figure class="diagram"><a href="fig/17_regression_summary_signal_to_noise_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/17_regression_summary_signal_to_noise_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>The CPU regress loop in <code>ASIC_RTL/Makefile</code> prints a one-line result per test by grepping for <code>[TB][RESULT] PASS</code>, then <code>FAIL</code>, then <code>UNKNOWN</code>. The appended line reads <code>[TB][RESULT] TEST PASS</code>, which does not contain the substring <code>[TB][RESULT] PASS</code>, so the console correctly printed UNKNOWN for a test without a marker.</p>
+<p>The summary script reached the opposite verdict for the same log. In <code>parse_cpu_log</code>, the <code>TEST PASS</code> rule sits above the <code>UNKNOWN</code> rule, and the epilogue had just added a <code>TEST PASS</code> line because the exit code was 0. The result: a console that said UNKNOWN, a summary that said PASS, and a CI gate that only reads the summary.</p>
+<p>The current tree fixes it at the source. Its <code>sim_log_record.sh</code> epilogue looks for <code>[TB][RESULT] UNKNOWN</code> first; for a cpu-only run it writes <code>[TB][RESULT] TEST FAIL: cpu-only finished without GPIO pass/fail marker (0xA5/0x5A)</code>, and for a directed run <code>TEST FAIL: directed finished without TEST PASS/FAIL in log</code>.</p>
+<p>Two other noise sources we removed along the way:</p>
+<ul>
+<li><strong>Bare <code>[PASS]</code> lines.</strong> Sub-steps print things like <code>[PASS] xAI AI Engine CSR readback completed</code>. They are progress, not verdicts, so the parser only falls back to them when no <code>[TB][RESULT]</code> line exists.</li>
+<li><strong>Stale logs.</strong> Each run's prologue truncates its own log before writing, and a test whose log is missing counts as FAIL. An old green log cannot stand in for a run that never happened.</li>
+</ul>
+<p><strong>Figure 3: Where the two verdicts split.</strong></p>
+<figure class="diagram"><a href="fig/17_regression_summary_signal_to_noise_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/17_regression_summary_signal_to_noise_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Archived tree</th>
+<th>Current tree</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CPU run with no marker</td>
+<td>epilogue appends <code>TEST PASS</code>; summary PASS</td>
+<td>epilogue appends <code>TEST FAIL</code>; summary FAIL</td>
+</tr>
+<tr>
+<td>Directed run with no verdict</td>
+<td>epilogue appends <code>TEST PASS</code> on exit 0</td>
+<td><code>TEST FAIL: directed finished without TEST PASS/FAIL</code> if UNKNOWN is present</td>
+</tr>
+<tr>
+<td>Summary content</td>
+<td>status, test, reason, log name</td>
+<td>same, plus a companion <code>*_regress_report.txt</code> with each test's <code>[TB][CHECK]</code> lines, seed, plusargs and reproduce command</td>
+</tr>
+<tr>
+<td>Gate</td>
+<td><code>grep -q 'OVERALL: FAIL'</code></td>
+<td>same, plus "summary file missing" is an error</td>
+</tr>
+<tr>
+<td>UNKNOWN</td>
+<td>counted, but could be masked upstream</td>
+<td>counted and cannot be masked by the epilogue</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: The log grammar as a contract.</strong></p>
+<figure class="diagram"><a href="fig/17_regression_summary_signal_to_noise_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/17_regression_summary_signal_to_noise_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>From <code>ASIC_RTL/</code> of the archived tree:</p>
+<pre><code class="language-bash">make directed-regress                 # runs all non-xAI tc_*.svh, then the summary
+make cpu-regress-fast                 # 5 CPU tests at 1.5M cycles, then the summary
+make regress-summary-cpu              # re-parse existing logs only
+make regress-summary-directed
+</code></pre>
+<p>Direct call (same as the Makefile):</p>
+<pre><code class="language-bash">python3 ../scripts/regress_summary.py --mode cpu --simulator VERILATOR \
+  --artifacts ../ASIC_Simulation/artifacts --tests gpio_walk uart_hello
+</code></pre>
+<ul>
+<li>Read the <code>OVERALL:</code> line first, then only the non-PASS rows.</li>
+<li>Treat UNKNOWN as a failure everywhere: console, summary, CI.</li>
+<li>Grep your logs for verdict lines written by anything other than the TB. Each one is a place a false green can enter.</li>
+<li>Make the CI step fail when an expected summary file is missing, not only when it says FAIL.</li>
+<li>Keep the log naming in the Makefile (<code>SIM_LOG_TAG</code>) and the parser in the same review.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>A regression summary is a compiler for your logs. Write the grammar down: one verdict line per test, written by the TB.</li>
+<li>Wrappers that "helpfully" add a verdict are dangerous. If the TB said UNKNOWN, nothing downstream may turn it into PASS.</li>
+<li>Rule order in a parser is policy. Put the most specific verdict first and the fallbacks last.</li>
+<li>UNKNOWN and "missing log" are failures. A gate that only fails on FAIL will go green on silence.</li>
+<li>When the console and the summary disagree, trust neither until you know which one is wrong.</li>
+</ol>
+<h2>CTA</h2>
+<p>Open your latest regression summary and pick one PASS row. Open its log and find the line that made it PASS. If that line was not written by the testbench, fix the wrapper before the next merge.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="16-ip-tb-to-soc-regression-bridge.html"><small>← #16</small>From IP Testbench to SoC Regression: Bridging xAI Vision</a><a class="next" href="18-status-register-truthiness.html"><small>#18 →</small>Status Register Truthiness: When CSR Bits Lie by Omission</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

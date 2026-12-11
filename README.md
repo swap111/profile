@@ -54,14 +54,19 @@ advisory.html           Advisory: companies advised, advisory areas, services, c
 ventures.html           Ventures: Chiluka, SwaraKul, Damruki, Suphala Care
 writing.html            Writing & Poetry: books, LinkedIn articles/posts, Hindi poetry (Noor)
 music.html              Music & Arts: repertoire, YouTube grid, beyond work
+blog.html               Blog: The Swapnaloka newsletter essays (link to LinkedIn), series index, recent posts
+blog/                   one page per article of "Sweat To Register To Reality" (#1-#41); blog/fig/ = diagram SVGs
+blog_src/               cleaned Markdown of those articles (generated; no internal source notes)
 assets/css/style.css    design tokens (navy · gold · saffron · cream), light + dark mode
 assets/js/main.js       mobile menu, scroll reveal, footer year
 assets/img/             portrait, logos, favicon; books/ = Amazon cover images
 docs/                   downloadable PDFs / DOCX
 tools/build_profile.py  generates the profile PDF + DOCX
+tools/build_blog.py     builds blog.html + blog/*.html (copies menu/footer from index.html)
+tools/render_blog_figs.js  draws the Mermaid diagrams in blog_src/ as SVGs
 ```
 
-Every page shares the same top menu (Home · Silicon & Systems · Advisory · Ventures · Writing & Poetry · Music & Arts · Connect), with the current page highlighted, and the same footer. The pages are plain HTML, so edit each file directly.
+Every page shares the same top menu (Home · Silicon & Systems · Advisory · Ventures · Writing & Poetry · Blog · Music & Arts · Connect), with the current page highlighted, and the same footer. The pages are plain HTML, so edit each file directly.
 
 ### Preview locally
 
@@ -101,3 +106,13 @@ It works the same on any static host (Hostinger, Netlify, Cloudflare Pages). Jus
 ---
 
 © Swapnil Sapre · SwapnaLoka
+
+### Updating the blog
+
+```bash
+python tools/build_blog.py            # 1. clean articles #1-#41 from the drafts folder into blog_src/
+node tools/render_blog_figs.js        # 2. draw their diagrams into blog/fig/*.svg (needs Chrome + the drafts' tools/node_modules)
+python tools/build_blog.py            # 3. rebuild the pages with the figures
+```
+
+To publish more of the series, raise `MAX_NO` in `tools/build_blog.py`. To add a newsletter essay, add a row to `ESSAYS`. If you change the menu or footer in `index.html`, re-run the build so the blog pages pick it up.

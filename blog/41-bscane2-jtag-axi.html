@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#41 BSCANE2 USER1 72-Bit JTAG-to-AXI Fabric Scan · SwapnaLoka Blog</title>
+<meta name="description" content="We had one USB cable per Genesys 2 board and no spare external JTAG probes. So the FPGA&#x27;s own configuration JTAG chain became the debug transport: a Xilinx BSCANE2 primitive on U…">
+<meta property="og:title" content="#41 BSCANE2 USER1 72-Bit JTAG-to-AXI Fabric Scan · SwapnaLoka Blog">
+<meta property="og:description" content="We had one USB cable per Genesys 2 board and no spare external JTAG probes. So the FPGA&#x27;s own configuration JTAG chain became the debug transport: a Xilinx BSCANE2 primitive on U…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/41-bscane2-jtag-axi.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/41-bscane2-jtag-axi.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #41</p>
+    <p class="post__series">Sweat To Register To Reality · #41</p>
+    <h1>BSCANE2 USER1 72-Bit JTAG-to-AXI Fabric Scan</h1>
+    <p class="post__meta">FPGA Emulation · Advanced · 8 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="40-genesys2-command-map.html">40 Genesys 2 command map</a> · 42 OpenOCD halt/resume · 43 ROM vs RAM boot · 65 RAM firmware JTAG load · 91 PULP riscv-dbg dm_top · 97 JTAG stub vs BSCAN debug</p>
+<h2>Hook</h2>
+<p>We had one USB cable per Genesys 2 board and no spare external JTAG probes.
+So the FPGA's own configuration JTAG chain became the debug transport: a Xilinx <code>BSCANE2</code> primitive on USER1, a 72-bit shift register, and a tiny AXI master inside the SoC.
+The hard part was not the scan chain. It was moving one command safely from the TCK domain into a 50 MHz SoC clock and moving the answer back.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> Load DRAM images, peek and poke registers, and halt or resume the RISC-V core on the SoC64 Simple SoC FPGA build, with only the board's PROG/JTAG USB port.</li>
+<li><strong>Mechanism:</strong> <code>bscan_axi_dbg.sv</code> instantiates <code>BSCANE2 #(.JTAG_CHAIN(1))</code>. A 72-bit DR carries <code>{RnW, cmd, addr, data}</code>. On UPDATE it toggles a request flag that a 2-flop synchroniser turns into one pulse in <code>clk_i</code>. A 6-state FSM then issues a single 32-bit AXI beat with ID <code>12'h802</code>.</li>
+<li><strong>Return path:</strong> <code>busy</code> and <code>rdata</code> are double-flopped back into the TCK domain and loaded on the next CAPTURE, so a read always takes two DR shifts.</li>
+<li><strong>Where it sits:</strong> third master on <code>axi_mux_3m1s</code>, lowest priority (CPU &gt; DMA &gt; BSCAN).</li>
+<li><strong>Result:</strong> memory load and readback through the same cable Vivado uses. Halt and resume reach the core's <code>debug_req_i</code> port, but this core does not act on it (see article 42). The full RISC-V Debug Module path is a separate flow and was never in this netlist.</li>
+</ul>
+<h2>Context</h2>
+<p>The Simple RISC-V SoC (now under <code>SoC64/Archive/Simple_RISCV_System/</code>) ran on a Digilent Genesys 2 (<code>xc7k325tffg900-2</code>). <code>fpga_top.v</code> divides the 200 MHz board clock by 4 and instantiates <code>asic_top</code> plus <code>bscan_axi_dbg</code>. The bridge's <code>debug_req_o</code> drives the core's debug request input, and its AXI master port lands on master 2 of the 3-to-1 mux in <code>asic_top</code>.</p>
+<p><strong>Figure 1: Where the BSCAN bridge lives in the FPGA build.</strong></p>
+<figure class="diagram"><a href="fig/41_bscane2_jtag_axi_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/41_bscane2_jtag_axi_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p>The protocol header in <code>FPGA_RTL/src/bscan_axi_dbg.sv</code>:</p>
+<pre><code class="language-systemverilog">// 72-bit shift register protocol (MSB shifted first):
+//   [71]      RnW     1 = read, 0 = write
+//   [70:68]   cmd     000 = memory access
+//                     001 = halt core  (assert debug_req)
+//                     010 = resume     (deassert debug_req)
+//                     011 = status query (returns {busy, halted, ...})
+//   [67:64]   reserved
+//   [63:32]   address (32-bit)
+//   [31:0]    wdata   (write) / rdata (read, loaded on CAPTURE)
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Field / signal</th>
+<th>Value in RTL</th>
+<th>Why it matters</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>BSCANE2 JTAG_CHAIN</code></td>
+<td><code>1</code> (USER1)</td>
+<td>OpenOCD selects it with IR <code>0x02</code></td>
+</tr>
+<tr>
+<td>Shift register width</td>
+<td><code>SR_WIDTH = 72</code></td>
+<td>Must match <code>SR_BITS 72</code> in the OpenOCD cfg</td>
+</tr>
+<tr>
+<td>AXI ID</td>
+<td><code>DBG_AXI_ID = 12'h802</code></td>
+<td>Lets you spot debug traffic in a waveform or ILA</td>
+</tr>
+<tr>
+<td>AXI beat</td>
+<td><code>awlen=0</code>, <code>awsize=3'b010</code>, <code>wstrb=8'h0F</code></td>
+<td>One 32-bit write into the low half of the 64-bit bus</td>
+</tr>
+<tr>
+<td>Address</td>
+<td><code>{32'b0, addr_q}</code></td>
+<td>Only 32-bit addresses reach the SoC</td>
+</tr>
+<tr>
+<td>CAPTURE load</td>
+<td><code>{busy, 7'b0, 32'b0, rdata}</code></td>
+<td>Read data and busy bit come back on the next shift</td>
+</tr>
+<tr>
+<td>Status reply</td>
+<td><code>{30'b0, halt_q, busy_q}</code></td>
+<td><code>bscan_status</code> reads halted and busy</td>
+</tr>
+<tr>
+<td>Simulation</td>
+<td>BSCANE2 stubbed outside <code>SYNTHESIS</code></td>
+<td>XSIM and Verilator need no <code>glbl</code> or unisim BSCANE2</td>
+</tr>
+</tbody>
+</table></div>
+<p>The crossing, as it is in the RTL:</p>
+<pre><code class="language-systemverilog">// TCK domain: latch command on UPDATE and toggle request
+if (bscan_update &amp;&amp; bscan_sel) begin
+  cmd_latch_q   &lt;= sr_q;
+  cmd_req_tck_q &lt;= ~cmd_req_tck_q;
+end
+// clk_i domain: 2-flop sync, edge detect
+req_meta1 &lt;= cmd_req_tck_q;
+req_sync  &lt;= req_meta1;
+req_prev  &lt;= req_sync;
+assign cmd_pending = (req_sync ^ req_prev);
+</code></pre>
+<p>The 72-bit <code>cmd_latch_q</code> itself is not synchronised. It is sampled only when <code>cmd_pending</code> fires, two or three <code>clk_i</code> cycles after the toggle, by which time it has been stable since UPDATE. That is the whole CDC argument, and the RTL comment states it.</p>
+<p><strong>Figure 2: One write and one read, end to end.</strong></p>
+<figure class="diagram"><a href="fig/41_bscane2_jtag_axi_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/41_bscane2_jtag_axi_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<p><strong>Figure 3: The sys-clock FSM in bscan_axi_dbg.</strong></p>
+<figure class="diagram"><a href="fig/41_bscane2_jtag_axi_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/41_bscane2_jtag_axi_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>The earlier version of this post said the first reads came back as garbage and that CDC constraints in the XDC fixed it. When I went back to the tree, the XDC did not support that story. <code>constraints/genesys2_gpio_led.xdc</code> has one <code>set_false_path</code>, and it covers the PMOD header pins <code>tck tms tdi trst_n</code>, which feed the reset gate and the JTAG stub. It does not cover the BSCANE2 TCK. The crossing that matters is handled in RTL, so the useful lessons are about the RTL and the procs that drive it.</p>
+<ol>
+<li><strong>A read is two shifts, not one.</strong> The first shift latches the read command. The data only reaches the shift register at the next CAPTURE. That is why <code>bscan_read</code> sends a second all-zero shift and prints its result. A one-shift read returns whatever the previous command left behind.</li>
+<li><strong>The return synchroniser only moves when TCK moves.</strong> <code>busy_sync_tck</code> and <code>rdata_sync_tck</code> are clocked by <code>bscan_tck</code>. If TCK stops between shifts, the TCK-side copy of <code>rdata</code> stops too. <code>bscan_shift</code> ends every scan with <code>runtest 10</code>, which supplies idle TCK cycles so the result can arrive before the next CAPTURE.</li>
+<li><strong>Check busy before you trust data.</strong> The captured word carries <code>busy</code> in bit 71. If the AXI read had not finished, the data field is stale.</li>
+<li><strong>The bridge is the lowest-priority master.</strong> In <code>axi_mux_3m1s</code>, master 2 only wins when neither the CPU nor DMA is asking. A core spinning on memory can delay debug accesses. <code>bscan_halt</code> does not help here: on this core <code>debug_req_i</code> is tied off, so the safest loads target memory the running program is not using.</li>
+<li><strong>Reset is shared.</strong> The bridge runs on <code>soc_rst_n</code>. With <code>RAM_BOOT_WAIT_FOR_JTAG=1</code> and no PMOD activity, the whole SoC, the bridge included, stays in reset and every <code>bscan_*</code> command does nothing.</li>
+</ol>
+<p><strong>Figure 4: Triage when a BSCAN read looks wrong.</strong></p>
+<figure class="diagram"><a href="fig/41_bscane2_jtag_axi_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/41_bscane2_jtag_axi_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>External JTAG probe needed for every board</td>
+<td>Same USB cable as Vivado, <code>BSCANE2</code> USER1</td>
+</tr>
+<tr>
+<td>Debug bridge with no documented protocol</td>
+<td>72-bit layout in the RTL header and in <code>GENESYS2_JTAG_BRINGUP.md</code></td>
+</tr>
+<tr>
+<td>One-shift reads</td>
+<td><code>bscan_read</code> does a command shift plus a capture shift</td>
+</tr>
+<tr>
+<td>"Fix it in the XDC"</td>
+<td>CDC by toggle handshake plus 2-flop syncs in both directions, stable-data argument in a comment</td>
+</tr>
+<tr>
+<td>GDB assumed to work on this bridge</td>
+<td>Doc states plainly: <code>bscan_*</code> TCL procs only. <code>genesys2_riscv_debug.cfg</code> is a template for a future Debug Module</td>
+</tr>
+<tr>
+<td>Same idea carried forward</td>
+<td>The Advanced CVA6 SoC uses a real Debug Module with <code>dmi_jtag</code> (irlen 5) and riscv-openocd, via <code>fpga/scripts/openocd_genesys2_riscv.cfg</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 5: Three debug paths in the tree, and which one this bitstream has.</strong></p>
+<figure class="diagram"><a href="fig/41_bscane2_jtag_axi_fig5.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/41_bscane2_jtag_axi_fig5.svg" alt="Diagram 5" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>From <code>SoC64/Archive/Simple_RISCV_System/FPGA_RTL/</code>:</p>
+<pre><code class="language-bash">make implement                         # bitstream: work_fpga/fpga_top.bit
+openocd -f openocd/genesys2_bscan.cfg  # expects TAP 0x03651093
+</code></pre>
+<p>Then in the OpenOCD console:</p>
+<pre><code class="language-tcl">bscan_halt
+bscan_write 0x80000000 0xdeadbeef
+bscan_read  0x80000000
+bscan_status
+bscan_resume
+</code></pre>
+<ul>
+<li>Confirm <code>SR_BITS 72</code> and <code>BSCAN_IR 0x02</code> in the cfg match <code>SR_WIDTH</code> and <code>JTAG_CHAIN(1)</code> in the RTL.</li>
+<li>Confirm the TAP ID at OpenOCD init before issuing any <code>bscan_*</code> command.</li>
+<li>Decide the <code>RAM_BOOT_WAIT_FOR_JTAG</code> strategy first. With the gate on, the bridge is in reset too.</li>
+<li>Do not rely on <code>bscan_halt</code> to stop this core. Load into memory the running program is not using. The bridge also loses arbitration to the CPU.</li>
+<li>Read the busy bit (bit 71) in the captured word before trusting the data field.</li>
+<li>Do not expect GDB on this bitstream. It has no RISC-V Debug Module.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>A fabric scan bridge is a clock-domain-crossing design first and a JTAG design second. Write the CDC argument next to the code.</li>
+<li>A toggle request plus a "data stable before the edge is seen" rule lets you cross a 72-bit command with only two synchronised bits.</li>
+<li>A return synchroniser clocked by TCK needs TCK to run. Idle clocks after each shift are part of the protocol, not decoration.</li>
+<li>Put busy in the captured word. One bit saves a whole class of "garbage read" bugs.</li>
+<li>Write down which debug path a bitstream actually contains. A config file in the tree is not proof the RTL behind it was synthesized.</li>
+</ol>
+<h2>CTA</h2>
+<p>If you tunnel debug through <code>BSCANE2</code>, where is your CDC argument written: in the RTL, the XDC, or only in someone's head?</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="40-genesys2-command-map.html"><small>← #40</small>Genesys 2 Bring-Up Command Map</a><span></span></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

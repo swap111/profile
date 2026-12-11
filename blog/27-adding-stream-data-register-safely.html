@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#27 Adding STREAM_DATA Register Safely: MMIO Operand Path · SwapnaLoka Blog</title>
+<meta name="description" content="Forcing s_axis_tvalid proved the AI engine could compute. It did not prove firmware could feed it. REG_STREAM_DATA at +0x38 closed that gap. The RTL change was a few lines. G…">
+<meta property="og:title" content="#27 Adding STREAM_DATA Register Safely: MMIO Operand Path · SwapnaLoka Blog">
+<meta property="og:description" content="Forcing s_axis_tvalid proved the AI engine could compute. It did not prove firmware could feed it. REG_STREAM_DATA at +0x38 closed that gap. The RTL change was a few lines. G…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/27-adding-stream-data-register-safely.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/27-adding-stream-data-register-safely.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #27</p>
+    <p class="post__series">Sweat To Register To Reality · #27</p>
+    <h1>Adding STREAM_DATA Register Safely: MMIO Operand Path</h1>
+    <p class="post__meta">SoC Integration / CSR Design · Advanced · 9 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="02-axi-ahb-lane-bug-debug.html">02 AXI-AHB lane bug</a> · <a href="04-lane-aware-mmio-helpers.html">04 Lane-aware MMIO helpers</a> · <a href="08-mmio-vs-forced-signal-injection.html">08 MMIO vs forced signal injection</a> · <a href="12-register-offset-change-management.html">12 Register offset change management</a> · <a href="13-ai-engine-start-sequence.html">13 AI engine start sequence</a> · <a href="29-force-hook-to-real-path-migration.html">29 Force hook to real path</a></p>
+<h2>Hook</h2>
+<p>Forcing <code>s_axis_tvalid</code> proved the AI engine could compute. It did not prove firmware could feed it.
+<code>REG_STREAM_DATA</code> at <code>+0x38</code> closed that gap. The RTL change was a few lines. Getting the register to every place that needed to know about it was the real work, and an audit today shows two of those places still don't.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> the CPU had no software-visible way to push operands into the AI engine FIFO. Tests used a hierarchical <code>force</code> on the AXI-Stream port.</li>
+<li><strong>Mechanism:</strong> a write to <code>0x38</code> pulses <code>mmio_stream_push</code>. The engine top parks the word in a one-entry hold register and releases it into the 16-deep operand FIFO when <code>input_sel == 1</code>, the engine is enabled and the FIFO is not full.</li>
+<li><strong>Surprises:</strong> <code>+0x38</code> has <code>addr[2] = 1</code>, so it needs the upper AXI lane (<code>wstrb = 8'hF0</code>). A second write while the hold is full is dropped silently. The TB waits 16 clocks after each push.</li>
+<li><strong>Result:</strong> <code>tc_xai_nn_simple_cnn</code> and <code>tc_xai_ai_cpu_operand</code> push four words through <code>0x38</code> and match the golden model. The integration doc and the SoC firmware header still stop at <code>0x20</code>.</li>
+</ul>
+<h2>Context</h2>
+<p>The behavioural xAI AI engine sits on AHB slot 6 (<code>0xA000_6000</code>) of the SoC64-M SoC (simple RV64I core, archived 23 Sep 2026; the CVA6 tree carries the same helpers). CPU stores reach it over 64-bit AXI, through the slot-15 AHB aperture and <code>axi_to_ahb_bridge</code>, into <code>ahb_lite_ai_ctrl</code> and <code>ai_engine_reg_map</code>.</p>
+<p>The engine has a three-way operand mux selected by <code>CFG0[25:24]</code>: vision (<code>0</code>), CPU (<code>1</code>), internal feedback (<code>2</code>). Before <code>0x38</code>, the only CPU source was the <code>s_axis_*</code> port, and nothing on the SoC drove it. The TB forced it.</p>
+<p><strong>Figure 1: Where STREAM_DATA lives.</strong></p>
+<figure class="diagram"><a href="fig/27_adding_stream_data_register_safely_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/27_adding_stream_data_register_safely_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p>The register map decodes <code>0x38</code> as write-only. Reads return zero.</p>
+<pre><code class="language-verilog">// AXI_AI_Engine/rtl/ai_engine_reg_map.v
+localparam [AXI_ADDR_WIDTH-1:0] REG_STREAM_DATA  = 8'h38;
+...
+REG_STREAM_DATA: begin
+    mmio_stream_push  &lt;= 1'b1;
+    mmio_stream_wdata &lt;= wr_data;
+end
+</code></pre>
+<p>The engine top holds one word until the selected source can push it:</p>
+<pre><code class="language-verilog">// AXI_AI_Engine/rtl/axi_ai_engine_top.v
+if (mmio_stream_push &amp;&amp; !mmio_hold_valid) begin
+    mmio_hold_valid &lt;= 1'b1;
+    mmio_hold_data  &lt;= mmio_stream_wdata;
+end else if (mmio_cpu_push) begin
+    mmio_hold_valid &lt;= 1'b0;
+end
+...
+assign mmio_cpu_valid = mmio_hold_valid &amp;&amp; (cfg_input_sel == 2'd1) &amp;&amp; cfg_engine_enable;
+assign mmio_cpu_push  = mmio_cpu_valid &amp;&amp; !fifo_full;
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Value</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Offset</td>
+<td><code>0x38</code> (byte), <code>addr[2] = 1</code></td>
+<td><code>ai_engine_reg_map.v</code></td>
+</tr>
+<tr>
+<td>Read value</td>
+<td><code>32'd0</code></td>
+<td><code>ai_engine_reg_map.v</code></td>
+</tr>
+<tr>
+<td>Hold depth</td>
+<td>1 word</td>
+<td><code>axi_ai_engine_top.v</code></td>
+</tr>
+<tr>
+<td>Release condition</td>
+<td><code>input_sel == 1</code>, engine enabled, FIFO not full</td>
+<td><code>axi_ai_engine_top.v</code></td>
+</tr>
+<tr>
+<td>Write while hold full</td>
+<td>dropped, no overflow flag</td>
+<td><code>axi_ai_engine_top.v</code></td>
+</tr>
+<tr>
+<td>Hold cleared by</td>
+<td>reset or <code>pulse_soft_reset</code></td>
+<td><code>axi_ai_engine_top.v</code></td>
+</tr>
+<tr>
+<td>Operand FIFO</td>
+<td>16 deep</td>
+<td><code>axi_ai_engine_top.v</code></td>
+</tr>
+<tr>
+<td>TB address</td>
+<td><code>TB_XAI_AI_REG_STREAM_DATA = 0xA000_6038</code></td>
+<td><code>ASIC_Simulation/tb/tb_helpers.sv</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The TB helper picks the lane from <code>addr[2]</code> and then waits:</p>
+<pre><code class="language-systemverilog">// ASIC_Simulation/tb/tb_helpers.sv
+task automatic xai_ai_stream_write(input logic [31:0] word);
+  ...
+    if (TB_XAI_AI_REG_STREAM_DATA[2]) begin
+      wdata = {word, 32'h0};
+      strb  = 8'hF0;
+    end else begin
+      wdata = {32'h0, word};
+      strb  = 8'h0F;
+    end
+    axi_lite_master_write(TB_XAI_AI_REG_STREAM_DATA, wdata, strb, resp);
+    tb_check_axi_ok(&quot;xAI AI STREAM_DATA write&quot;, resp);
+    repeat (16) @(posedge clk);
+</code></pre>
+<p>The order the testcases use is enable, wait for <code>ucode_loaded</code>, program <code>CFG0 = 0x0100_0401</code> (mode 1, <code>vector_len</code> 4, <code>input_sel</code> 1), set START, then push the four words.</p>
+<p><strong>Figure 2: One operand from CPU store to FIFO.</strong></p>
+<figure class="diagram"><a href="fig/27_adding_stream_data_register_safely_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/27_adding_stream_data_register_safely_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>The first <code>0x38</code> test wrote with a raw <code>axi_lite_master_write</code> and <code>8'h0F</code> strobes, the habit from every even-offset register. The engine saw no operands.</p>
+<p>The bridge explains why. It rebuilds the AHB word address from the strobes, not from <code>awaddr[2]</code>:</p>
+<pre><code class="language-systemverilog">// ASIC_RTL/src/axi_to_ahb_bridge.sv
+wire wr_upper = (|wstrb_q[(AXI_DATA_WIDTH/8)-1:AHB_DATA_WIDTH/8]) &amp;&amp;
+                !(|wstrb_q[(AHB_DATA_WIDTH/8)-1:0]);
+...
+ahb_haddr[2] = wr_upper;
+</code></pre>
+<p>With <code>8'h0F</code>, <code>wr_upper</code> is 0, so the AHB address becomes <code>0x34</code>, which is <code>LAYER_STATUS</code>. The register map has no write case for <code>0x34</code>, so the store vanishes with an OKAY response. Nothing errors and nothing reaches the hold register.</p>
+<p>Switching to <code>xai_ai_stream_write</code> fixed the lane. The second surprise came from the hold register: it is one word deep and drops a write that arrives while it is still full. The old force path never saw this because it waited for <code>s_axis_tready</code>. The helper's <code>repeat (16)</code> is the TB's answer. It is a settle delay, not a handshake.</p>
+<p><strong>Figure 3: Where the first operand went.</strong></p>
+<figure class="diagram"><a href="fig/27_adding_stream_data_register_safely_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/27_adding_stream_data_register_safely_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Surface</th>
+<th>Before</th>
+<th>After (verified today)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Operand stimulus</td>
+<td><code>force s_axis_tvalid/tdata</code> in TB</td>
+<td><code>xai_ai_stream_write</code> through the core AXI master</td>
+</tr>
+<tr>
+<td>Force path</td>
+<td>default</td>
+<td>only with <code>+XAI_S_AXIS_OPERAND</code> (<code>tb_xai_vision_helpers.svh</code>)</td>
+</tr>
+<tr>
+<td>RTL map</td>
+<td><code>0x00</code>–<code>0x34</code></td>
+<td><code>0x38</code> added in <code>ai_engine_reg_map.v</code></td>
+</tr>
+<tr>
+<td>TB localparam</td>
+<td>none</td>
+<td><code>TB_XAI_AI_REG_STREAM_DATA</code> in <code>tb_helpers.sv</code> (both trees)</td>
+</tr>
+<tr>
+<td>QEMU model and header</td>
+<td>none</td>
+<td><code>soc64_cnn_accel.c</code> and <code>soc64_regs_cnn_accel.h</code> use <code>0x38</code></td>
+</tr>
+<tr>
+<td><code>INTEGRATION.md</code> register table</td>
+<td>ends at <code>HW_CAP 0x20</code></td>
+<td>still ends at <code>0x20</code>; mux table still says sel 1 is <code>s_axis_*</code></td>
+</tr>
+<tr>
+<td>IP README and INTEGRATION hierarchy</td>
+<td>"CSR decode (0x00-0x34)"</td>
+<td>unchanged</td>
+</tr>
+<tr>
+<td>SoC firmware header <code>test_api_methods_common.h</code></td>
+<td><code>AI_REG_*</code> up to <code>0x20</code></td>
+<td>no <code>AI_REG_STREAM_DATA</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: The propagation checklist, with today's gaps.</strong></p>
+<figure class="diagram"><a href="fig/27_adding_stream_data_register_safely_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/27_adding_stream_data_register_safely_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<p>The QEMU model shares the offset but not the semantics. Each write to <code>0x38</code> adds the value into a 64-bit accumulator, and START adds the last sample once more. It is a functional stand-in, not a MAC model.</p>
+<h2>Repro / Checklist</h2>
+<p>From <code>SoC64/Archive/Simple_RISCV_System/ASIC_RTL</code>:</p>
+<pre><code class="language-bash"># Golden CNN test through REG_STREAM_DATA
+make simulate-directed-only TESTCASE=TESTCASE_XAI_NN_SIMPLE_CNN XAI_VISION=1
+
+# Same test through the old force path, for A/B comparison
+make simulate-directed-only TESTCASE=TESTCASE_XAI_NN_SIMPLE_CNN XAI_VISION=1 SIM_PLUSARGS=&quot;+XAI_S_AXIS_OPERAND&quot;
+
+# All 13 xAI directed tests
+make xai-directed-regress
+</code></pre>
+<p>After the move under <code>SoC64/Archive/</code>, the default <code>XAI_PKG_ROOT</code> (<code>../../IP/xAI_VISION_Behavioural</code>) no longer resolves. Pass <code>XAI_PKG_ROOT=&lt;repo&gt;/SoC64/IP/xAI_VISION_Behavioural</code> and <code>MIPI_CSI2_ROOT</code> explicitly.</p>
+<ul>
+<li>Compute <code>addr[2]</code> for every new register and write it in the doc table next to the offset.</li>
+<li>Write through the lane-aware helper, never a raw <code>axi_lite_master_write</code> with a habitual strobe.</li>
+<li>Run with <code>+VERBOSE_MMIO</code> and count the <code>0x38</code> writes. The count must equal <code>vector_len</code>.</li>
+<li>If a register is write-only, read back something adjacent that proves the write landed (<code>SAMPLES</code> here).</li>
+<li>Grep for the old range string (<code>0x00-0x34</code>) after adding a register. Every hit is a stale doc.</li>
+<li>Give a write-only push register a dropped-write flag, or document that it has none.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>A new CSR is one RTL edit and five or more propagation edits. Track them as one change.</li>
+<li>On a 64-to-32 bridge that derives the word from <code>wstrb</code>, a wrong strobe moves the write to the neighbouring register. Expect silence, not an error.</li>
+<li>A one-entry hold register without a drop flag turns timing into data loss. A fixed TB delay hides that; it does not fix it.</li>
+<li>A force path that waits on <code>tready</code> will mask every backpressure property of the real path.</li>
+<li>Audit the docs against the RTL after the tests pass. Passing tests prove the TB knows the register, not that the integrator does.</li>
+</ol>
+<h2>CTA</h2>
+<p>Pick the last register your team added. List every file that should know its offset: RTL, TB, firmware header, emulator, integration doc. Grep each one. If any is missing, that is your next small PR.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="26-observability-csr-design.html"><small>← #26</small>Observability CSR Design: What to Expose Before You Need It</a><a class="next" href="28-integration-ready-ip-definition.html"><small>#28 →</small>What &quot;Integration-Ready IP&quot; Actually Means</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

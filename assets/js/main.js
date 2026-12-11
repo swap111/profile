@@ -18,9 +18,11 @@
     b.addEventListener('click', function () {
       var f = b.getAttribute('data-f');
       fbtns.forEach(function (x) { x.classList.toggle('on', x === b); });
-      document.querySelectorAll('.vid').forEach(function (v) {
-        var cats = (v.getAttribute('data-c') || '').split(' ');
-        v.classList.toggle('hide', f !== 'all' && cats.indexOf(f) < 0);
+      var scope = b.closest('section') || document;
+      scope.querySelectorAll('[data-c]').forEach(function (v) {
+        var c = v.getAttribute('data-c') || '';
+        var hit = f === 'all' || c === f || c.split(' ').indexOf(f) >= 0;
+        v.classList.toggle('hide', !hit);
       });
     });
   });
@@ -29,7 +31,7 @@
   if (yr) yr.textContent = new Date().getFullYear();
 
   if ('IntersectionObserver' in window) {
-    var els = document.querySelectorAll('.section h2, .card, .focus__item, .cover, .article, .hobby, .timeline li, .newsletter, .explore a, .assoc__card');
+    var els = document.querySelectorAll('.section h2, .card, .focus__item, .cover, .article, .hobby, .timeline li, .newsletter, .explore a, .assoc__card, .spost');
     var io = new IntersectionObserver(function (entries) {
       entries.forEach(function (en) {
         if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); }

@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#5 From Waveforms to Root Cause: A Practical Verilator Debug Workflow · SwapnaLoka Blog</title>
+<meta name="description" content="The fastest waveform is the one you never dump. On SoC64 bring-up, most failures were explained by one log line: the check name, the expected value and the actual value. We opened …">
+<meta property="og:title" content="#5 From Waveforms to Root Cause: A Practical Verilator Debug Workflow · SwapnaLoka Blog">
+<meta property="og:description" content="The fastest waveform is the one you never dump. On SoC64 bring-up, most failures were explained by one log line: the check name, the expected value and the actual value. We opened …">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/05-verilator-debug-workflow.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/05-verilator-debug-workflow.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #5</p>
+    <p class="post__series">Sweat To Register To Reality · #5</p>
+    <h1>From Waveforms to Root Cause: A Practical Verilator Debug Workflow</h1>
+    <p class="post__meta">Simulation and Debug · Intermediate · 8 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="23-reproducible-debug-loops.html">23 Reproducible debug loops</a> · <a href="14-lessons-from-failed-sim-runs.html">14 Lessons from failed sim runs</a> · <a href="20-fast-sim-parameterization-tradeoffs.html">20 Fast sim parameterization trade-offs</a> · <a href="17-regression-summary-signal-to-noise.html">17 Regression summary signal-to-noise</a> · <a href="04-lane-aware-mmio-helpers.html">04 Lane-aware MMIO helpers</a></p>
+<h2>Hook</h2>
+<p>The fastest waveform is the one you never dump.
+On SoC64 bring-up, most failures were explained by one log line: the check name, the expected value and the actual value.
+We opened GTKWave only when the question was "in what order" or "for how many cycles".</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> VCD-first debugging made each iteration slow and each artifact huge, and nobody could rerun a colleague's failure exactly.</li>
+<li><strong>Root cause:</strong> the log did not carry enough: no reproduce command, no record of plusargs, checks that printed only "FAIL".</li>
+<li><strong>Fix:</strong> every log starts with a <code>REPRODUCE</code> line, checks print expected vs actual, verbosity is opt-in by plusarg, and waves are off by default in loops (<code>+NO_VCD</code>, shallow trace depth).</li>
+<li><strong>Result:</strong> a debug loop of "rerun one command, read the log, add one plusarg", with VCDs reserved for timing and ordering bugs.</li>
+</ul>
+<h2>Context</h2>
+<p>This is the SoC with the simple RV64I core (now archived under <code>SoC64/Archive/Simple_RISCV_System</code>). Simulation is Verilator, driven from <code>ASIC_RTL/Makefile</code>, with logs and waves under <code>ASIC_Simulation/artifacts/</code>. On Windows the flow runs in MSYS2 MINGW64. The repo CI (<code>azure-pipelines.yml</code>) rejects anything older than Verilator 5.x, because the Makefile uses <code>--timing</code>.</p>
+<p>There are three ways to run a test:</p>
+<ul>
+<li><code>simulate-directed-only</code>: the testbench drives the core's AXI master port; the CPU is quiesced.</li>
+<li><code>simulate-cpu-only</code>: firmware in the boot ROM runs on the core for <code>CPU_ONLY_CYCLES</code>.</li>
+<li><code>run-cpu-only</code>: rerun the existing Verilator binary with a newly staged <code>bootrom.hex</code>, no rebuild.</li>
+</ul>
+<p><strong>Figure 1: Where a simulation run lives (make target to artifact).</strong></p>
+<figure class="diagram"><a href="fig/05_verilator_debug_workflow_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/05_verilator_debug_workflow_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<h3>Commands (from <code>ASIC_RTL/</code>, verified against the Makefile and <code>BUILD_GUIDE.md</code>)</h3>
+<pre><code class="language-bash"># One directed test, no waveform
+make simulate-directed-only TESTCASE=TESTCASE_SANITY_PRECHECK SIM_PLUSARGS=&quot;+NO_VCD&quot;
+
+# One CPU program; most CPU tests use TESTCASE_ALL, the log tag names the program
+make simulate-cpu-only TESTCASE=TESTCASE_ALL SIM_LOG_TAG=CPU_ONLY_gpio_walk \
+  CPU_ONLY_CYCLES=2000000 SIM_PLUSARGS=&quot;+NO_VCD&quot;
+
+# Same binary, new firmware: no Verilator rebuild
+make run-cpu-only TESTCASE=TESTCASE_ALL SIM_LOG_TAG=CPU_ONLY_gpio_walk SIM_PLUSARGS=&quot;+NO_VCD&quot;
+
+# Regression bundles
+make directed-regress SIMULATOR=VERILATOR SIM_PLUSARGS=&quot;+NO_VCD&quot;
+make cpu-regress-fast SIMULATOR=VERILATOR SIM_PLUSARGS=&quot;+NO_VCD&quot;
+</code></pre>
+<p><code>cpu-regress</code> stages each program, then rebuilds Verilator only when the <code>TESTCASE</code> define changes. Otherwise it calls <code>run-cpu-only</code>. <code>BUILD_GUIDE.md</code> puts the saving at about 60–90 s per avoided rebuild.</p>
+<h3>Makefile knobs that matter</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Default</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>VERILATOR_TRACE_DEPTH</code></td>
+<td>4</td>
+<td>Shallow trace hierarchy, small VCDs</td>
+</tr>
+<tr>
+<td><code>VERILATOR_TRACE_MAX_ARRAY</code></td>
+<td>64</td>
+<td>Cap array dumping</td>
+</tr>
+<tr>
+<td><code>VERILATOR_TRACE_MAX_WIDTH</code></td>
+<td>512</td>
+<td>Cap wide-signal tracing</td>
+</tr>
+<tr>
+<td><code>VERILATOR_CFLAGS</code></td>
+<td><code>-D_GLIBCXX_USE_CXX11_ABI=0</code> on MinGW, empty elsewhere</td>
+<td>libstdc++ ABI for MSYS2/MinGW</td>
+</tr>
+<tr>
+<td><code>VERILATOR_MAKEFLAGS</code></td>
+<td><code>OPT_GLOBAL=-O0 OPT_FAST=-O0</code> on MinGW, empty elsewhere</td>
+<td>Avoid silent MinGW g++ failures compiling the Verilator runtime</td>
+</tr>
+<tr>
+<td><code>CPU_ONLY_CYCLES</code></td>
+<td>20000</td>
+<td>Cycle budget for one CPU run</td>
+</tr>
+<tr>
+<td><code>CPU_REGRESS_CYCLES</code> / <code>_FAST</code></td>
+<td>7000000 / 1500000</td>
+<td>Cycle budget per regress program</td>
+</tr>
+<tr>
+<td><code>COVERAGE</code></td>
+<td>0</td>
+<td><code>1</code> adds Verilator <code>--coverage</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The Makefile detects MinGW from the compiler triplet (<code>cc -dumpmachine</code>), not from <code>$(OS)</code>, because <code>OS</code> is often unset when make starts from PowerShell or cmd.</p>
+<h3>Plusargs (listed in every log by <code>sim_log_record.sh</code>)</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Plusarg</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>+NO_VCD</code></td>
+<td>Skip the waveform file</td>
+</tr>
+<tr>
+<td><code>+VCD_DUMP_DEPTH=N</code></td>
+<td>Wave depth under the DUT (0 = all)</td>
+</tr>
+<tr>
+<td><code>+VERBOSE_MMIO</code></td>
+<td><code>[TB][MMIO] WRITE/READ</code> per address, with data and strobe</td>
+</tr>
+<tr>
+<td><code>+QUIET_CHECKS</code></td>
+<td>Suppress <code>[TB][CHECK]</code> expected-vs-actual lines</td>
+</tr>
+<tr>
+<td><code>+VERBOSE_CPU_MMIO</code></td>
+<td>Per-access CPU GPIO/UART trace (CPU-only)</td>
+</tr>
+<tr>
+<td><code>+VERBOSE_AXI_MON</code></td>
+<td><code>[AXI-ROUTE-AW/AR]</code> on core transactions</td>
+</tr>
+<tr>
+<td><code>+VERBOSE_PC_TRACE</code></td>
+<td><code>[CPU-PC-TRACE]</code> control flow (<code>+PC_TRACE_MAX=N</code>)</td>
+</tr>
+<tr>
+<td><code>+VERBOSE_UART_MON</code></td>
+<td>UART TX edge monitor</td>
+</tr>
+</tbody>
+</table></div>
+<h3>The log contract</h3>
+<p><code>run_verilator_sim.sh</code> wraps the binary: it calls <code>sim_log_record.sh prologue</code>, appends the simulator output, then calls <code>epilogue</code> with the exit code. The prologue writes the simulator, run mode, <code>TESTCASE</code> define, log tag, boot ROM path, plusargs and a <code>REPRODUCE from ASIC_RTL/</code> line. If a boot ROM stage command is set, the prologue actually runs it and logs the result. The epilogue adds <code>[TB][RESULT] TEST PASS</code> or <code>TEST FAIL</code> if the testbench did not, and on failure copies the last <code>%Fatal</code> or <code>[FAIL]</code> line into the result banner.</p>
+<p>A real header from <code>tb_asic_top_VERILATOR_DIRECTED_ONLY_SANITY_PRECHECK.log</code> (path shortened):</p>
+<pre><code class="language-text">[SIM-LOG] Run mode: directed-only
+[SIM-LOG] TESTCASE (Verilator define): TESTCASE_SANITY_PRECHECK
+[SIM-LOG] SIM_PLUSARGS: +DIRECTED_ONLY +NO_VCD
+[SIM-LOG] REPRODUCE from ASIC_RTL/:
+[SIM-LOG]   cd .../ASIC_RTL &amp;&amp; make simulate-directed-only SIMULATOR=VERILATOR TESTCASE=TESTCASE_SANITY_PRECHECK SIM_LOG_TAG=DIRECTED_ONLY_SANITY_PRECHECK SIM_PLUSARGS=&quot;+DIRECTED_ONLY +NO_VCD&quot;
+...
+[TB][CHECK] Sanity GPIO pattern 1 IN: expected=0x00000000000000a5 actual=0x00000000000000a5 PASS
+</code></pre>
+<p>Fatal checks such as <code>tb_check_u64_fatal</code> print <code>[FAIL] &lt;name&gt; exp=0x... got=0x...</code> and stop the run.</p>
+<p><strong>Figure 2: What one run writes, in order.</strong></p>
+<figure class="diagram"><a href="fig/05_verilator_debug_workflow_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/05_verilator_debug_workflow_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>Two kinds of failure taught us the loop.</p>
+<p><strong>Compile-time.</strong> Bringing PULP <code>riscv-dbg</code> into the build failed first on missing modules. Verilator's missing-module error lists every directory it searched. We treated that list as the vendoring checklist and pulled in exactly what was missing instead of guessing. What ended up vendored is visible in the repo: <code>IP/riscv_dbg/debug_rom/debug_rom.sv</code>, the <code>src/dm_*.sv</code> and <code>dmi_*.sv</code> files, two tech-cell stubs (<code>stubs/tc_clk_inverter.sv</code>, <code>stubs/tc_clk_mux2.sv</code>), and <code>common_cells</code> (including <code>fifo_v3.sv</code>) under <code>IP/common_cells</code>. Lint warnings from the vendored code were noted but not chased until functional tests passed.</p>
+<p><strong>Run-time.</strong> For CSR bring-up, the first move was never the waveform. Rerun the <code>REPRODUCE</code> line with <code>+VERBOSE_MMIO</code>, then grep the log for the register. If the write shows the wrong strobe, it is a testbench lane problem (see article 04). If the write is right and the read is wrong, it is RTL or the bridge. Only then open the VCD, at a known time, on a known handful of signals.</p>
+<p>A third class was self-inflicted: stale firmware. The log header used to mention the boot ROM stage step without running it, so a CPU-only run could check a GPIO testbench against a UART boot image. The prologue now executes the stage command and logs its output, and the Makefile picks the right stage command for the slot-matrix tests.</p>
+<p><strong>Figure 3: The debug decision tree, log first.</strong></p>
+<figure class="diagram"><a href="fig/05_verilator_debug_workflow_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/05_verilator_debug_workflow_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Reproduce</td>
+<td>"What did you run?" in chat</td>
+<td><code>REPRODUCE from ASIC_RTL/</code> line in every log header and footer</td>
+</tr>
+<tr>
+<td>Waves</td>
+<td>On by default, deep</td>
+<td><code>+NO_VCD</code> in loops and regressions; <code>VERILATOR_TRACE_DEPTH=4</code> when on</td>
+</tr>
+<tr>
+<td>Checks</td>
+<td>Pass/fail only</td>
+<td><code>[TB][CHECK] expected=... actual=...</code>; fatal checks print <code>exp=</code> and <code>got=</code></td>
+</tr>
+<tr>
+<td>Verbosity</td>
+<td>Edit the testbench</td>
+<td>Opt-in plusargs, listed in the log footer</td>
+</tr>
+<tr>
+<td>Firmware rerun</td>
+<td>Full Verilator rebuild</td>
+<td><code>run-cpu-only</code> on the same binary</td>
+</tr>
+<tr>
+<td>Result</td>
+<td>Grep for anything red</td>
+<td><code>[TB][RESULT]</code> banner from the epilogue; summary text files per regress</td>
+</tr>
+<tr>
+<td>Windows</td>
+<td>Make from any shell</td>
+<td>MSYS2 MINGW64; MinGW detected by compiler triplet</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: The loop, before and after.</strong></p>
+<figure class="diagram"><a href="fig/05_verilator_debug_workflow_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/05_verilator_debug_workflow_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>From <code>SoC64/Archive/Simple_RISCV_System/ASIC_RTL</code>, in MSYS2 MINGW64 after <code>source ../TOOL_Installation/setup.sh</code>:</p>
+<pre><code class="language-bash">make simulate-directed-only TESTCASE=TESTCASE_SANITY_PRECHECK SIM_PLUSARGS=&quot;+NO_VCD&quot;
+head -20 ../ASIC_Simulation/artifacts/tb_asic_top_VERILATOR_DIRECTED_ONLY_SANITY_PRECHECK.log
+make regress-summary-directed   # re-parse logs if a regress was interrupted
+</code></pre>
+<ul>
+<li>[ ] Pass <code>SIM_PLUSARGS="+NO_VCD"</code> in every printf-style loop and every regression.</li>
+<li>[ ] Keep <code>VERILATOR_TRACE_DEPTH=4</code> unless you need a deeper hierarchy; raise it for one run, not for the default.</li>
+<li>[ ] Every check prints name, expected and actual, in hex.</li>
+<li>[ ] Every log starts with a command that reproduces it.</li>
+<li>[ ] Use <code>run-cpu-only</code> when only firmware changed.</li>
+<li>[ ] On Windows, run make from MSYS2 MINGW64. In PowerShell, <code>&amp;&amp;</code> does not chain (use <code>;</code>), and a different host <code>g++</code> can break the Verilator C++ step with little diagnostic text.</li>
+<li>[ ] After a missing-module compile error, read the searched-paths list before vendoring anything.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>Optimise for time to the first actionable log line, not time to the first pixel in a wave viewer.</li>
+<li>A log that does not contain its own reproduce command is a screenshot, not evidence.</li>
+<li>Expected vs actual in hex, with a check name, solves most CSR failures without waves.</li>
+<li>Verbosity belongs in plusargs, so you can raise it without a rebuild and the log says what was on.</li>
+<li>Waves answer "when" and "in what order". Logs answer "what". Use each for its question.</li>
+<li>Separate rebuild from rerun. Firmware-only changes should never wait for Verilator.</li>
+<li>Pin the toolchain environment (shell, compiler, Verilator major version). Most "Verilator is flaky" reports were environment mismatches.</li>
+</ol>
+<h2>CTA</h2>
+<p>Take your last failing test. Without opening a waveform, can you rerun it with one command and explain the failure from the log alone? If not, add a reproduce line and expected-vs-actual checks before you add more tests.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="04-lane-aware-mmio-helpers.html"><small>← #4</small>Lane-Aware MMIO Helpers: Surviving 64-Bit Buses and 32-Bit CSRs</a><a class="next" href="06-golden-self-check-for-ai.html"><small>#6 →</small>Golden Self-Check for AI Blocks: When the Accelerator Must Prove Its Math</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

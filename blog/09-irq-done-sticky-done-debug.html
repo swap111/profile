@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#9 IRQ, Done and Sticky Done, Debugging Completion Semantics · SwapnaLoka Blog</title>
+<meta name="description" content="The waveform showed a one-cycle pulse on irq_ai_done. STATUS bit 1 stayed high until someone cleared it. The register bit was sticky and the wire was not, and in our first SoC th…">
+<meta property="og:title" content="#9 IRQ, Done and Sticky Done, Debugging Completion Semantics · SwapnaLoka Blog">
+<meta property="og:description" content="The waveform showed a one-cycle pulse on irq_ai_done. STATUS bit 1 stayed high until someone cleared it. The register bit was sticky and the wire was not, and in our first SoC th…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/09-irq-done-sticky-done-debug.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/09-irq-done-sticky-done-debug.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #9</p>
+    <p class="post__series">Sweat To Register To Reality · #9</p>
+    <h1>IRQ, Done and Sticky Done, Debugging Completion Semantics</h1>
+    <p class="post__meta">CSR Design / Firmware Interface · Intermediate · 8 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="08-mmio-vs-forced-signal-injection.html">08 MMIO vs forced signal injection</a> · <a href="13-ai-engine-start-sequence.html">13 AI Engine start sequence</a> · <a href="18-status-register-truthiness.html">18 Status register truthiness</a> · <a href="26-observability-csr-design.html">26 Observability CSR design</a> · 123 xAI vision/AI IRQ to PLIC · Internal: </p>
+<h2>Hook</h2>
+<p>The waveform showed a one-cycle pulse on <code>irq_ai_done</code>. STATUS bit 1 stayed high until someone cleared it.
+The register bit was sticky and the wire was not, and in our first SoC the wire did not even reach the interrupt controller.
+If you wait on the wrong one of these, a test can hang, pass on stale data, or pass while checking nothing.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> Completion was visible in three places (an FSM pulse, a sticky CSR bit and an IRQ wire), and tests and firmware mixed them up.</li>
+<li><strong>Root cause:</strong> <code>irq_done</code> is a one-cycle pulse, and only when <code>CTRL.irq_en</code> is set. <code>done_sticky</code> latches on every finish and survives soft reset. Clearing it goes through the same CTRL write that also sets enable and irq_en.</li>
+<li><strong>Fix:</strong> Poll STATUS bit 1 and treat the IRQ as informational. Clear stickies with <code>CTRL = 0x0303</code>, which keeps the engine enabled, after each run and after any soft reset.</li>
+<li><strong>Correction we found:</strong> In the archived first-integration SoC, <code>irq_ai_done</code> ends at a local wire. It is not one of the PLIC sources, so polling was the only working completion path there.</li>
+<li><strong>Result:</strong> Timeouts print <code>busy/done/ucode/ovf/irq_seen</code>, and stale completions from an earlier run cannot satisfy a later poll.</li>
+</ul>
+<h2>Context</h2>
+<p>The AI Engine sits on AHB slot 6 at <code>0xA000_6000</code>. Its CSR block, <code>ai_engine_reg_map.v</code>, defines completion like this:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Register</th>
+<th>Bits that matter here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x00</td>
+<td>CTRL (write)</td>
+<td>[0] enable, [1] irq_en, [2] start pulse, [3] soft_reset pulse, [8] clear done_sticky, [9] clear overflow_sticky. Applied only when WSTRB lane 0 is set</td>
+</tr>
+<tr>
+<td>0x00</td>
+<td>CTRL (read)</td>
+<td>[9] overflow_sticky, [8] done_sticky, [1] irq_en, [0] enable</td>
+</tr>
+<tr>
+<td>0x10</td>
+<td>STATUS (read)</td>
+<td>[0] busy, [1] done_sticky, [2] overflow_sticky, [3] ucode_loaded, [31:8] samples consumed</td>
+</tr>
+<tr>
+<td>0x14 / 0x18</td>
+<td>RESULT_LO / RESULT_HI</td>
+<td>64-bit accumulator result</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 1: Where the three completion signals live.</strong></p>
+<figure class="diagram"><a href="fig/09_irq_done_sticky_done_debug_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/09_irq_done_sticky_done_debug_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<h3>The sticky bit and its clear</h3>
+<pre><code class="language-verilog">if (status_done) begin
+    done_sticky &lt;= 1'b1;
+end
+...
+REG_CTRL: begin
+  if (wr_strb[i] &amp;&amp; (i == 0)) begin
+    cfg_engine_enable &lt;= wr_data[0];
+    cfg_irq_enable    &lt;= wr_data[1];
+    if (wr_data[2]) pulse_start      &lt;= 1'b1;
+    if (wr_data[3]) pulse_soft_reset &lt;= 1'b1;
+    if (wr_data[8]) done_sticky      &lt;= 1'b0;
+    if (wr_data[9]) overflow_sticky  &lt;= 1'b0;
+  end
+end
+</code></pre>
+<p>Three consequences follow straight from this code:</p>
+<ol>
+<li><strong>A clear is also a configuration write.</strong> Writing <code>0x100</code> to clear done also writes enable=0 and irq_en=0. The testcases write <code>0x0303</code> (enable, irq_en, clear done, clear overflow) so the engine stays configured.</li>
+<li><strong>Clear beats set.</strong> The clear is assigned after the set in the same <code>always</code> block, so if a finish and a clear land in the same cycle, the finish is lost. Clear before start, never while a run might be finishing.</li>
+<li><strong>Soft reset does not clear the stickies.</strong> <code>pulse_soft_reset</code> resets the FIFO, the hold buffer and the dispatch state in the top, but <code>done_sticky</code> is only cleared by CTRL bit 8 or by the hardware reset.</li>
+</ol>
+<h3>The IRQ pulse</h3>
+<pre><code class="language-verilog">irq_done &lt;= 1'b0;
+...
+if (uctrl_finish_pulse &amp;&amp; cfg_irq_enable) begin
+    irq_done &lt;= 1'b1;
+end
+</code></pre>
+<p>With <code>irq_en</code> clear, there is no pulse at all. With it set, the pulse lasts one clock.</p>
+<h3>The testbench poll</h3>
+<p><code>xai_ai_wait_done</code> in <code>tb_helpers.sv</code> polls the sticky bit and samples the wire along the way:</p>
+<pre><code class="language-systemverilog">do begin
+  if (tb_xai_irq_ai_done() === 1'b1)
+    saw_irq = 1'b1;
+  xai_ai_csr_read(TB_XAI_AI_REG_STATUS, st, resp);
+  guard++;
+  repeat (4) @(posedge clk);
+end while (!st[1] &amp;&amp; guard &lt; max_cycles);
+if (!st[1]) begin
+  $display(&quot;[TB] AI STATUS on done timeout: busy=%0d done=%0d ucode=%0d ovf=%0d irq_seen=%0d&quot;, ...);
+  $fatal(1, &quot;[FAIL] AI run done timeout after %0d polls (irq_seen=%0d)&quot;, guard, saw_irq);
+end
+tb_check_behaviour(&quot;AI irq_done (optional pulse)&quot;, saw_irq || st[1]);
+</code></pre>
+<p>Be honest about what this checks. The wire is sampled once per loop iteration, and each iteration spends a full AXI read plus four clocks, so a one-cycle pulse usually falls between samples. The final check passes whenever <code>st[1]</code> is set, which is always true once the loop exits without a timeout. In other words, the IRQ check is informational and <code>irq_seen=0</code> in a passing log is normal. The sticky bit carries the verdict.</p>
+<p><strong>Figure 2: done_sticky as a state machine.</strong></p>
+<figure class="diagram"><a href="fig/09_irq_done_sticky_done_debug_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/09_irq_done_sticky_done_debug_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p><code>tc_xai_ai_soft_reset.svh</code> is where the sticky semantics stopped being theory. The test runs the engine once from the CPU source with four words, polls STATUS bit 1, then applies a soft reset with <code>CTRL = 0x000B</code> (enable, irq_en, soft_reset). After 20 clocks it checks that busy is 0. Then it starts a second run.</p>
+<p>The trap is the second poll. Soft reset clears the engine's datapath but not <code>done_sticky</code>, so STATUS bit 1 is still 1 from the first run. A second <code>do ... while (!rd_data[1])</code> loop would exit on its first read and report "Second run done" against the previous run's state. The test therefore writes <code>CTRL = 0x0303</code> after the reset to clear done and overflow while keeping enable and irq_en, and only then reconfigures <code>CFG0</code>, waits for <code>ucode_loaded</code>, pushes two new words and starts again. It finishes by checking that the second run reports no overflow.</p>
+<p>The IRQ side of the story came from the RTL, not from a wave. The integration document draws <code>irq_ai_done</code> into the PLIC. In the archived <code>asic_top.v</code>, however, the xAI top's <code>irq_ai_done</code> is connected to a local <code>xai_irq_ai_done</code> wire, and the PLIC's <code>irq_sources_i</code> is <code>{uart_irq, gpio_irq, ext_interrupts[29:0]}</code>. Firmware on that SoC that waited for an AI interrupt would have waited forever. Polling the sticky bit was not just a preference there, it was the only path that worked.</p>
+<p><strong>Figure 3: Run, soft reset, run, and where a stale done would fool the poll.</strong></p>
+<figure class="diagram"><a href="fig/09_irq_done_sticky_done_debug_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/09_irq_done_sticky_done_debug_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Completion gate</td>
+<td>IRQ edge or STATUS, chosen per test</td>
+<td>STATUS bit 1 (sticky); IRQ sampled and logged only</td>
+</tr>
+<tr>
+<td>Clearing stickies</td>
+<td><code>0x100</code> style writes possible</td>
+<td><code>0x0303</code>: clear done and overflow with enable and irq_en kept</td>
+</tr>
+<tr>
+<td>When to clear</td>
+<td>Not defined</td>
+<td>After each run (cleanup in <code>tc_xai_ai_cpu_operand.svh</code>) and after any soft reset (<code>tc_xai_ai_soft_reset.svh</code>)</td>
+</tr>
+<tr>
+<td>Timeout diagnostics</td>
+<td>Generic timeout</td>
+<td><code>busy/done/ucode/ovf/irq_seen</code> printed before <code>$fatal</code></td>
+</tr>
+<tr>
+<td>IRQ to PLIC in archived SoC</td>
+<td>Assumed from the integration diagram</td>
+<td>Confirmed not wired; treat as an open integration item</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: Firmware-safe completion sequence.</strong></p>
+<figure class="diagram"><a href="fig/09_irq_done_sticky_done_debug_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/09_irq_done_sticky_done_debug_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>Commands from the archived first-integration tree (<code>SoC64/Archive/Simple_RISCV_System/ASIC_RTL</code>):</p>
+<pre><code class="language-bash">make simulate-directed-only TESTCASE=TESTCASE_XAI_AI_SOFT_RESET XAI_VISION=1
+make simulate-directed-only TESTCASE=TESTCASE_XAI_AI_CPU_OPERAND XAI_VISION=1
+make xai-directed-regress
+</code></pre>
+<ul>
+<li>Before each run, read STATUS. If done or overflow is already set, clear it with a write that also restores enable and irq_en.</li>
+<li>Never clear while a run might be finishing, because the clear wins.</li>
+<li>After a soft reset, assume the stickies are still set until you clear them.</li>
+<li>In waves, put <code>irq_done</code>, <code>done_sticky</code> and the poll's AXI reads on one view. Compare the pulse width with the poll period.</li>
+<li>Trace the IRQ from the IP port to the PLIC source vector in the top-level RTL. Do not trust the block diagram for this.</li>
+<li>Never use an IRQ alone as the completion gate. An ISR should still read STATUS.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>Completion has three layers: the FSM pulse, the sticky CSR and the IRQ wire. Name each one in the register spec, together with its width and what clears it.</li>
+<li>Put clear bits in a register of their own (or make them W1C with no side effects). When a clear shares a write with enable bits, every clear is also a reconfiguration.</li>
+<li>Decide, and document, whether soft reset clears the stickies. Ours does not, and the test proves it.</li>
+<li>Define the priority when set and clear happen in the same cycle. Here clear wins, which means "clear before start" is a rule, not a suggestion.</li>
+<li>An IRQ check that can never fail is not a check. Either latch the pulse in the testbench with its own <code>always</code> block or label the check informational.</li>
+<li>Verify interrupt wiring in the top-level RTL, not in a diagram.</li>
+</ol>
+<h2>CTA</h2>
+<p>Draw one timing page: start pulse, busy, finish pulse, done_sticky set, IRQ pulse, clear write. Mark which signal each consumer should wait on. Hand it to every firmware and verification engineer on the project before the first ISR is written.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="08-mmio-vs-forced-signal-injection.html"><small>← #8</small>MMIO vs Forced Signal Injection, Why Realistic Paths Matter</a><a class="next" href="10-ucode-loaded-vs-real-ucode.html"><small>#10 →</small>Ucode Loaded vs Real Ucode: The Gap Between Ready and Correct</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

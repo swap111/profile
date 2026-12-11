@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#29 From Force Hooks to Real Paths: A Migration Story · SwapnaLoka Blog</title>
+<meta name="description" content="Hierarchical force in SystemVerilog gets a block alive in an afternoon. It also lets a test skip the exact logic you will ship. We moved our SoC testbench off force in three step…">
+<meta property="og:title" content="#29 From Force Hooks to Real Paths: A Migration Story · SwapnaLoka Blog">
+<meta property="og:description" content="Hierarchical force in SystemVerilog gets a block alive in an afternoon. It also lets a test skip the exact logic you will ship. We moved our SoC testbench off force in three step…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/29-force-hook-to-real-path-migration.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/29-force-hook-to-real-path-migration.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #29</p>
+    <p class="post__series">Sweat To Register To Reality · #29</p>
+    <h1>From Force Hooks to Real Paths: A Migration Story</h1>
+    <p class="post__meta">Verification Methodology · Advanced · 9 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="07-directed-only-verification-mode.html">07 Directed-only verification mode</a> · <a href="08-mmio-vs-forced-signal-injection.html">08 MMIO vs forced signal injection</a> · <a href="27-adding-stream-data-register-safely.html">27 Adding STREAM_DATA safely</a> · 49 Directed-only quiesce core · <a href="25-deferred-work-open-tasks-discipline.html">25 Deferred work and OPEN_TASKS</a></p>
+<h2>Hook</h2>
+<p>Hierarchical <code>force</code> in SystemVerilog gets a block alive in an afternoon. It also lets a test skip the exact logic you will ship.
+We moved our SoC testbench off force in three steps. We did not remove it. We moved it to one boundary, and we can count every remaining use.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> early directed tests forced peripheral ports (<code>gpio_awvalid</code>, <code>uart_wdata</code>) and the AI engine's AXI-Stream input. They bypassed the interconnect, the AXI-to-AHB bridge and the CSR decode.</li>
+<li><strong>Root cause:</strong> force is the fastest way to stimulate a block before a bus path exists, and nobody scheduled its removal.</li>
+<li><strong>Fix:</strong> v0 slave-side force removed; v1 all directed traffic driven at the core master port (<code>core_*</code>) and through the real interconnect; v2 AI operands written through <code>REG_STREAM_DATA</code> MMIO, with the old force kept behind <code>+XAI_S_AXIS_OPERAND</code>.</li>
+<li><strong>Result:</strong> in the SoC64-M testbench every remaining <code>force</code> targets the core master port or sits behind one plusarg: 8 in <code>tb_asic_top.sv</code>, 28 in <code>tb_helpers.sv</code>, 4 in <code>tb_xai_vision_helpers.svh</code>.</li>
+</ul>
+<h2>Context</h2>
+<p>The SoC is SoC64-M: a simple RV64I core, a 16-slot AXI interconnect, a slot-15 AHB aperture (<code>0xA000_0000</code>–<code>0xA000_FFFF</code>) and AHB peripherals behind <code>axi_to_ahb_bridge</code> (tree archived 23 Sep 2026). Directed tests run with <code>+DIRECTED_ONLY</code>, where the core keeps running but its AXI master outputs are overridden by the testbench.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Generation</th>
+<th>Stimulus point</th>
+<th>What the test proves</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>v0</td>
+<td><code>force</code> on slave ports (<code>i_dut.gpio_*</code>, <code>i_dut.uart_*</code>)</td>
+<td>the peripheral RTL alone</td>
+</tr>
+<tr>
+<td>v1</td>
+<td><code>force</code> on <code>i_dut.core_*</code> master port, TB drives AW/W/AR</td>
+<td>interconnect decode, bridge, CSR map</td>
+</tr>
+<tr>
+<td>v2</td>
+<td>CSR writes through v1, including <code>REG_STREAM_DATA</code></td>
+<td>the software-visible operand path</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 1: Where each generation injects stimulus.</strong></p>
+<figure class="diagram"><a href="fig/29_force_hook_to_real_path_migration_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/29_force_hook_to_real_path_migration_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p><strong>v0 removal.</strong> The simulation README states the rule:</p>
+<blockquote>
+<p>Directed tests must drive the core AXI master (<code>core_*</code> → <code>axi_interconnect</code> → slave). They must not <code>force</code> peripheral nets such as <code>i_dut.gpio_awvalid</code> or <code>i_dut.uart_wdata</code>.</p>
+</blockquote>
+<p>The GPIO test (<code>tc_gpio_control.svh</code>, 10 iterations) now goes through <code>gpio_write</code>, which calls <code>axi_lite_master_*</code> at the system address <code>0x9000_2000</code>.</p>
+<p><strong>v1 master quiesce.</strong> In <code>+DIRECTED_ONLY</code>, <code>tb_asic_top.sv</code> parks the core's master outputs:</p>
+<pre><code class="language-systemverilog">// ASIC_Simulation/tb/tb_asic_top.sv
+task automatic quiesce_core_master_axi();
+    force i_dut.core_awvalid = 1'b0;
+    force i_dut.core_wvalid  = 1'b0;
+    force i_dut.core_arvalid = 1'b0;
+    ...
+</code></pre>
+<p>Each <code>axi_lite_master_write</code> then forces one AW+W beat onto <code>core_*</code>, re-forces address and data every cycle until <code>core_bvalid</code>, and releases. The guard is 500 cycles before <code>$fatal</code>. The force is still there, but it sits at the one boundary where the CPU would drive the bus, so everything downstream is real RTL.</p>
+<p><strong>v2 operand path.</strong> The AI engine test no longer forces the stream port by default:</p>
+<pre><code class="language-systemverilog">// ASIC_Simulation/tb/tb_xai_vision_helpers.svh
+task tb_xai_push_cpu_operand(input logic [31:0] data);
+  if ($test$plusargs(&quot;XAI_S_AXIS_OPERAND&quot;)) begin
+    ... wait s_axis_tready ...
+    force `SOC64_TB_XAI.s_axis_tvalid = 1'b1;
+    force `SOC64_TB_XAI.s_axis_tdata  = data;
+    ...
+  end else begin
+    xai_ai_push_operand_word(data);   // -&gt; xai_ai_stream_write -&gt; REG_STREAM_DATA
+  end
+endtask
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Force site</th>
+<th>Count</th>
+<th>Target</th>
+<th>Class</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tb_asic_top.sv</code></td>
+<td>8</td>
+<td><code>core_*</code> valids, addr, data</td>
+<td>quiesce</td>
+</tr>
+<tr>
+<td><code>tb_helpers.sv</code></td>
+<td>28</td>
+<td><code>core_*</code> AW/W/AR channels</td>
+<td>master BFM at the core port</td>
+</tr>
+<tr>
+<td><code>tb_xai_vision_helpers.svh</code></td>
+<td>4</td>
+<td><code>s_axis_tvalid/tdata/tlast</code></td>
+<td>functional bypass, plusarg only</td>
+</tr>
+<tr>
+<td><code>testcases/*.svh</code></td>
+<td>0</td>
+<td>none</td>
+<td>none</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 2: One directed write in v1.</strong></p>
+<figure class="diagram"><a href="fig/29_force_hook_to_real_path_migration_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/29_force_hook_to_real_path_migration_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>The case that made us keep an A/B switch was the AI operand path. The golden CNN test (<code>tc_xai_nn_simple_cnn</code>) matched with the forced stream port. The first MMIO run did not.</p>
+<p>It was not a compute bug. Two properties of the real path were invisible through force:</p>
+<ol>
+<li>The bridge picks the AHB word from the write strobes. A low-lane strobe at <code>+0x38</code> lands on <code>+0x34</code>, which ignores writes.</li>
+<li>The MMIO hold in front of the FIFO is one word deep and drops a second write while full. The force path waited on <code>s_axis_tready</code>, so it never overran anything.</li>
+</ol>
+<p>Because we could run the same test both ways with one plusarg, the question "is the golden model wrong?" was answered in one comparison. Without the A/B run, the natural move would have been to adjust the model to match the new result.</p>
+<p><strong>Figure 3: The A/B triage that saved the golden model.</strong></p>
+<figure class="diagram"><a href="fig/29_force_hook_to_real_path_migration_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/29_force_hook_to_real_path_migration_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Peripheral stimulus</td>
+<td><code>force i_dut.gpio_*</code>, <code>i_dut.uart_*</code></td>
+<td><code>gpio_write</code>, <code>uart_write</code> over <code>axi_lite_master_*</code></td>
+</tr>
+<tr>
+<td>Waveform checks</td>
+<td><code>gpio_*</code> in isolation</td>
+<td><code>core_awvalid</code>, <code>core_wvalid</code>, <code>core_awaddr</code>, interconnect <code>slaveN_*</code></td>
+</tr>
+<tr>
+<td>AI operands</td>
+<td><code>force s_axis_tvalid/tdata</code></td>
+<td><code>xai_ai_stream_write</code> to <code>0xA000_6038</code></td>
+</tr>
+<tr>
+<td>Legacy force</td>
+<td>default</td>
+<td>behind <code>+XAI_S_AXIS_OPERAND</code></td>
+</tr>
+<tr>
+<td>Remaining debt</td>
+<td>not tracked</td>
+<td>"Gradually replace force-based directed accesses with master-side AXI BFMs" in <code>docs/ARCHITECTURE.md</code></td>
+</tr>
+<tr>
+<td>CVA6 tree</td>
+<td>n/a</td>
+<td>same rule: helpers force only the core's crossbar port <code>slave[0]</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: Migration procedure.</strong></p>
+<figure class="diagram"><a href="fig/29_force_hook_to_real_path_migration_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/29_force_hook_to_real_path_migration_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<p>Step 7 has not happened yet. <code>+XAI_S_AXIS_OPERAND</code> is still in both the archived tree and the CVA6 tree.</p>
+<h2>Repro / Checklist</h2>
+<p>From <code>SoC64/Archive/Simple_RISCV_System/ASIC_RTL</code> (pass <code>XAI_PKG_ROOT</code> and <code>MIPI_CSI2_ROOT</code> explicitly after the move under <code>Archive/</code>):</p>
+<pre><code class="language-bash"># Default: real MMIO operand path
+make simulate-directed-only TESTCASE=TESTCASE_XAI_NN_SIMPLE_CNN XAI_VISION=1
+
+# Legacy force path, for comparison
+make simulate-directed-only TESTCASE=TESTCASE_XAI_NN_SIMPLE_CNN XAI_VISION=1 SIM_PLUSARGS=&quot;+XAI_S_AXIS_OPERAND&quot;
+
+# Inventory every force in the TB
+rg -n &quot;force &quot; ../ASIC_Simulation/tb ../ASIC_Simulation/testcases
+</code></pre>
+<ul>
+<li>Classify each force as quiesce, master BFM or functional bypass. Only the last needs migration.</li>
+<li>No force in <code>testcases/</code>. Keep stimulus mechanics in helpers so they can be counted.</li>
+<li>Every bypass sits behind a named plusarg and an exit line in a tracked doc.</li>
+<li>A migration PR shows both logs from the same golden test.</li>
+<li>Probe the master port and the interconnect in waveforms, not only the target peripheral.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>Force is acceptable at the boundary you are replacing (the CPU master), and suspect everywhere downstream of it.</li>
+<li>Move force out of tests and into helpers first. You cannot remove what you cannot count.</li>
+<li>A force path that waits on a ready signal hides every backpressure rule of the real path.</li>
+<li>Keep the old path behind a plusarg until the new one matches the golden model. Then delete it, or it becomes permanent.</li>
+<li>When a golden test breaks during a stimulus migration, suspect the path before the model.</li>
+</ol>
+<h2>CTA</h2>
+<p>Run <code>rg -n "force "</code> over your testbench and sort the hits into three bins: quiesce, master BFM, functional bypass. Pick the bypass with the most traffic and give it a plusarg, an A/B run and a removal date.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="28-integration-ready-ip-definition.html"><small>← #28</small>What &quot;Integration-Ready IP&quot; Actually Means</a><a class="next" href="30-product-grade-validation-story.html"><small>#30 →</small>From Sweat to Register to Reality: A Product-Grade Validation Story</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

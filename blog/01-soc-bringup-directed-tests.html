@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#1 How We Brought Up a Custom RISC-V SoC with Directed Tests · SwapnaLoka Blog</title>
+<meta name="description" content="Our first meaningful green on the SoC was not a CPU booting anything. It was five bytes (&quot;HBUAR&quot;) through the AHB UART in slot 1 and five GPIO patterns (0x11 to 0x55) through…">
+<meta property="og:title" content="#1 How We Brought Up a Custom RISC-V SoC with Directed Tests · SwapnaLoka Blog">
+<meta property="og:description" content="Our first meaningful green on the SoC was not a CPU booting anything. It was five bytes (&quot;HBUAR&quot;) through the AHB UART in slot 1 and five GPIO patterns (0x11 to 0x55) through…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/01-soc-bringup-directed-tests.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/01-soc-bringup-directed-tests.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #1</p>
+    <p class="post__series">Sweat To Register To Reality · #1</p>
+    <h1>How We Brought Up a Custom RISC-V SoC with Directed Tests</h1>
+    <p class="post__meta">SoC Bring-Up / Verification · Intermediate · 8 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="02-axi-ahb-lane-bug-debug.html">02 AXI-to-AHB lane bug</a> · <a href="03-false-pass-testbench-lessons.html">03 False-pass testbenches</a> · <a href="07-directed-only-verification-mode.html">07 Directed-only verification mode</a> · 84 AXI/AHB slot matrix</p>
+<h2>Hook</h2>
+<p>Our first meaningful green on the SoC was not a CPU booting anything. It was five bytes (<code>"HBUAR"</code>) through the AHB UART in slot 1 and five GPIO patterns (<code>0x11</code> to <code>0x55</code>) through the AHB GPIO in slot 2.
+The testbench drove them as an AXI master on the core's own port. No firmware, no linker script, no interrupts. That narrow win was the floor everything else stood on.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> with a new core, a new interconnect, a 64-to-32-bit bridge and new peripherals all arriving at once, a failing firmware test could not tell you which layer was wrong.</li>
+<li><strong>Root cause of the confusion:</strong> the CPU and the testbench were competing for the same bus, and early pass messages were ad-hoc <code>$display</code> lines that the regression parser could not classify.</li>
+<li><strong>Fix:</strong> a <code>simulate-directed-only</code> mode that quiesces the core's AXI master, drives the real path with <code>axi_lite_master_write/read</code>, checks every beat with fatal checkers, and ends with one structured <code>[TB][RESULT] TEST PASS: &lt;name&gt;</code> line.</li>
+<li><strong>Result:</strong> one directed testcase (<code>TESTCASE_AHB_UART_GPIO_SLOTS</code>) became the first bus sanity check before any CPU regression. The archived Simple RISC-V tree ended with 31 directed <code>tc_*.svh</code> files and 31 CPU <code>test_*.c</code> programs. The same idea carried into the CVA6-based tree, which has 82 directed testcases.</li>
+</ul>
+<h2>Context</h2>
+<p>This work happened in the first SoC64 tree: a small RV64I core (<code>simple_riscv_core</code>) plus the SoC fabric. That tree has since been archived under <code>SoC64/Archive/Simple_RISCV_System</code>. The newer CVA6 tree reuses the same bring-up approach.</p>
+<p>The CPU reaches peripherals through a 64-bit AXI interconnect. AXI slot 15 is an AXI-to-AHB bridge whose window <code>0xA000_0000</code>–<code>0xA000_FFFF</code> is cut into 16 AHB slots of 4 KiB each (<code>AHB_SLOT_BASE(n) = 0xA000_0000 + n * 0x1000</code>).</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>AHB slot</th>
+<th>Base address</th>
+<th>Block</th>
+<th>Source of truth</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>0xA000_1000</code></td>
+<td>AHB UART</td>
+<td><code>test_api_methods_common.h</code> (<code>AHB_UART_BASE</code>)</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>0xA000_2000</code></td>
+<td>AHB GPIO</td>
+<td><code>AHB_GPIO_BASE</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>0xA000_3000</code></td>
+<td>LPDDR5 CSR</td>
+<td><code>LPDDR5_CSR_BASE</code>, README map</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>0xA000_4000</code></td>
+<td>DMA CSR</td>
+<td><code>DMA_CSR_BASE</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>0xA000_5000</code></td>
+<td>Vision pipeline CSR</td>
+<td><code>AHB_VISION_BASE</code> (only with <code>ENABLE_XAI_VISION</code>)</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>0xA000_6000</code></td>
+<td>AI engine CSR</td>
+<td><code>AHB_AON_BASE</code> (only with <code>ENABLE_XAI_VISION</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<p>There are also directly attached AXI-Lite peripherals: boot ROM at <code>0x0000_0000</code>, CLINT from <code>0x0000_4000</code>, PLIC at <code>0x0C00_0000</code>, AXI UART at <code>0x9000_0000</code> and AXI GPIO at <code>0x9000_2000</code>. Three masters share the bus through <code>axi_mux_3m1s</code>: the core (m0), the DMA (m1) and the debug port (m2).</p>
+<p><strong>Figure 1: Where the directed test lives: TB-driven core port, AXI fabric, slot-15 bridge, AHB slots.</strong></p>
+<figure class="diagram"><a href="fig/01_soc_bringup_directed_tests_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/01_soc_bringup_directed_tests_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p>The <code>ASIC_RTL/Makefile</code> target wraps the generic <code>simulate</code> target and adds one plusarg:</p>
+<pre><code class="language-make">simulate-directed-only:
+    $(MAKE) simulate SIM_LOG_TAG=DIRECTED_ONLY_$(DIRECTED_LOG_SUFFIX) \
+      SIM_REPRO_TARGET=simulate-directed-only SIM_RUN_MODE=directed-only \
+      SIM_RUN_PLUSARGS=&quot;+DIRECTED_ONLY $(filter-out +DIRECTED_ONLY,$(SIM_PLUSARGS))&quot;
+</code></pre>
+<p>In <code>tb_asic_top.sv</code> the run modes are decided once, after plusarg parsing:</p>
+<ul>
+<li><code>+CPU_ONLY</code> and <code>+DIRECTED_ONLY</code> together is a <code>$fatal</code> ("cannot be enabled together").</li>
+<li>Reset is held for 100 cycles, then 10 settle cycles.</li>
+<li>In directed-only mode the TB calls <code>quiesce_core_master_axi()</code>. It forces <code>core_awvalid</code>, <code>core_wvalid</code> and <code>core_arvalid</code> low and zeroes address, data and strobes. Then it runs the testcase that the <code>TESTCASE_*</code> define selects. Afterwards it releases the forces and calls <code>tb_report_test_pass("directed")</code>.</li>
+<li>With neither plusarg, the legacy <code>make simulate</code> runs directed tasks <em>while the core still fetches</em>. That is useful as stress, but not for deterministic debug.</li>
+</ul>
+<p>The directed AXI helpers do not poke the peripheral ports. They force the core's own AXI master signals, so every access really crosses the mux, interconnect, bridge and AHB decoder. The helper header says so directly: "they do NOT force i_dut.gpio_* or i_dut.uart_* slave ports." Each write holds AW and W together and waits for <code>BVALID</code>, with a 500-cycle guard that <code>$fatal</code>s on timeout.</p>
+<p>The canonical smoke test, <code>ASIC_Simulation/testcases/tc_ahb_uart_gpio_slots.svh</code>, condensed:</p>
+<pre><code class="language-systemverilog">uart_base = 64'hA000_1000; // AHB slot 1
+gpio_base = 64'hA000_2000; // AHB slot 2
+// UART: write &quot;H&quot;,&quot;B&quot;,&quot;U&quot;,&quot;A&quot;,&quot;R&quot; then read back each byte
+axi_lite_master_write(uart_base + 64'h0, {56'h0, uart_pat[i]}, 8'hFF, resp);
+tb_check_axi_ok($sformatf(&quot;AHB UART write probe %0d&quot;, i), resp);
+axi_lite_master_read(uart_base + 64'h0, rd_data, resp);
+tb_check_u8_fatal(..., tb_axi_rdata_byte(rd_data, 3'h0), uart_pat[i]);
+// GPIO: OE=0xFF at +0x4, then DATA at +0x0, IN readback at +0x8
+axi_lite_master_write(gpio_base + 64'h4, 64'h0000_0000_0000_00FF, 8'hFF, resp);
+axi_lite_master_write(gpio_base + 64'h0, {56'h0, gpio_pat[i]}, 8'hFF, resp);
+axi_lite_master_read(gpio_base + 64'h8, rd_data, resp);
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Value</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>UART probes</td>
+<td><code>"H" "B" "U" "A" "R"</code>, 5 write/read pairs</td>
+<td><code>tc_ahb_uart_gpio_slots.svh</code></td>
+</tr>
+<tr>
+<td>GPIO probes</td>
+<td><code>0x11, 0x22, 0x33, 0x44, 0x55</code></td>
+<td>same</td>
+</tr>
+<tr>
+<td>GPIO registers</td>
+<td>DATA <code>+0x0</code>, OE <code>+0x4</code>, IN <code>+0x8</code></td>
+<td>same</td>
+</tr>
+<tr>
+<td>Per-beat checks</td>
+<td><code>tb_check_axi_ok</code> (expects <code>2'b00</code>), <code>tb_check_u8_fatal</code></td>
+<td><code>tb_helpers.sv</code></td>
+</tr>
+<tr>
+<td>Final marker</td>
+<td><code>[TB][RESULT] TEST PASS: directed</code></td>
+<td><code>tb_report_test_pass</code></td>
+</tr>
+<tr>
+<td>Log file</td>
+<td><code>ASIC_Simulation/artifacts/tb_asic_top_VERILATOR_DIRECTED_ONLY_AHB_UART_GPIO_SLOTS.log</code></td>
+<td><code>SIM_LOG_TAG</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 2: One directed UART probe, from testbench task to AHB slave and back.</strong></p>
+<figure class="diagram"><a href="fig/01_soc_bringup_directed_tests_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/01_soc_bringup_directed_tests_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>The early failures were rarely in the RTL block we were staring at. Two classes stood out.</p>
+<p><strong>1. A testcase-order failure that looked like an RTL bug.</strong> In one early run the UART probes passed but GPIO readback returned <code>0x00</code> on the first iteration. The waveform showed the DATA write landing at <code>gpio_base + 0x0</code> and the read at <code>+0x8</code> (IN). Output-enable had not been set first. The fix was in the stimulus, not the GPIO: the current testcase writes OE (<code>+0x4</code> = <code>0xFF</code>) once before the pattern loop.</p>
+<p><strong>2. A pass the parser could not see.</strong> The testcase prints <code>[PASS] AHB UART/GPIO slot test completed</code>, but that is an ad-hoc string. The regression flow needs the structured <code>[TB][RESULT] TEST PASS</code> line. The TB now emits that line itself after the testcase returns. Every data check inside the testcase is fatal, so the final line is reached only if all of them passed.</p>
+<p>A third pitfall came from the history: AXI byte lanes. A full-width store (<code>wstrb = 0xFF</code>) to an AHB peripheral uses only the low 32-bit lane in the bridge. A 32-bit store at <code>+0x4</code> arrives as an aligned address with <code>wstrb = 0xF0</code>. A directed test that ignores this can "pass" against a TB model and still disagree with real CPU stores. Article 02 tells that story.</p>
+<p><strong>Figure 3: Triage loop: which layer failed?</strong></p>
+<figure class="diagram"><a href="fig/01_soc_bringup_directed_tests_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/01_soc_bringup_directed_tests_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bus ownership</td>
+<td>Directed tasks ran while the core fetched (legacy <code>make simulate</code>)</td>
+<td><code>+DIRECTED_ONLY</code> quiesces the core master. <code>+CPU_ONLY</code> and <code>+DIRECTED_ONLY</code> are mutually exclusive (<code>$fatal</code>)</td>
+</tr>
+<tr>
+<td>Stimulus path</td>
+<td>Easy temptation: force peripheral ports</td>
+<td>Force only the core's AXI port, so mux, interconnect, bridge and AHB decode are all exercised</td>
+</tr>
+<tr>
+<td>Checks</td>
+<td><code>$display</code> with <code>[PASS]</code></td>
+<td><code>tb_check_axi_ok</code> + <code>tb_check_u8_fatal</code> at every beat</td>
+</tr>
+<tr>
+<td>Result line</td>
+<td>Ad-hoc string per test</td>
+<td><code>[TB][RESULT] TEST PASS: directed</code> emitted by the TB</td>
+</tr>
+<tr>
+<td>Rebuild per test</td>
+<td>Risk of a stale Verilator binary with the wrong <code>TESTCASE_*</code> define</td>
+<td><code>directed-regress</code> runs <code>clean-work simulate-directed-only</code> per testcase</td>
+</tr>
+<tr>
+<td>Firmware dependency</td>
+<td>CPU runs need a staged <code>bootrom.hex</code></td>
+<td>Directed checks never read firmware results. The Makefile still stages a matching bootrom for the slot-matrix and UART/GPIO testcases, so one <code>TESTCASE_*</code> define fits both modes</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: Bring-up ladder: the directed floor before CPU regressions.</strong></p>
+<figure class="diagram"><a href="fig/01_soc_bringup_directed_tests_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/01_soc_bringup_directed_tests_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>From the archived tree root (<code>SoC64/Archive/Simple_RISCV_System</code>):</p>
+<pre><code class="language-bash"># Single directed run (fastest bus sanity check)
+make -C ASIC_RTL simulate-directed-only SIMULATOR=VERILATOR \
+  TESTCASE=TESTCASE_AHB_UART_GPIO_SLOTS SIM_PLUSARGS=&quot;+NO_VCD&quot;
+
+# Whole directed list (tc_*.svh minus tc_xai*), then the summary
+make -C ASIC_RTL directed-regress
+make -C ASIC_RTL regress-summary-directed
+
+# Same slot from the CPU side
+make -C ./software/testcases/simple_core_cpu_tests TEST=ahb_uart_gpio_slots stage
+make -C ./ASIC_RTL simulate-cpu-only SIMULATOR=VERILATOR \
+  TESTCASE=TESTCASE_AHB_UART_GPIO_SLOTS CPU_ONLY_CYCLES=200000
+</code></pre>
+<ul>
+<li>[ ] Log shows <code>[TB] DIRECTED_ONLY mode enabled</code> and <code>[TB] Core AXI master quiesced for DIRECTED_ONLY mode</code>.</li>
+<li>[ ] Every probe has a <code>[TB][CHECK] ... PASS</code> line (unless <code>+QUIET_CHECKS</code>).</li>
+<li>[ ] Log ends with <code>[TB][RESULT] TEST PASS: directed</code>, and <code>directed_regress_summary.txt</code> says <code>OVERALL: PASS</code>.</li>
+<li>[ ] Slot decode matches the header: UART <code>0xA000_1000</code>, GPIO <code>0xA000_2000</code>.</li>
+<li>[ ] GPIO OE is written before reading IN.</li>
+<li>[ ] Only after this is green: stage firmware and run the CPU version of the same slot test.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li><strong>Take the CPU off the bus before blaming the bus.</strong> Quiescing the core master turns "something is wrong" into a two-party conversation between the TB and the fabric.</li>
+<li><strong>Drive the real master port, not the slave.</strong> Forcing a peripheral's inputs proves the peripheral and nothing else. Forcing the core port proves the interconnect, bridge and decode too.</li>
+<li><strong>One testcase, two modes.</strong> The same <code>TESTCASE_AHB_UART_GPIO_SLOTS</code> define selects the directed task and the staged CPU program. When one passes and the other fails, the difference is your bug.</li>
+<li><strong>Fail at the beat, not at the end.</strong> Fatal checks on every response and every byte make the last line meaningful.</li>
+<li><strong>A pass the parser cannot read is not a pass.</strong> Emit one structured result line per run.</li>
+<li><strong>Rebuild per testcase.</strong> A define-selected testbench plus a cached binary is a quiet way to run the wrong test.</li>
+</ol>
+<h2>CTA</h2>
+<p>Pick one peripheral window on your map. Write five write/read probes through the real master path, with a fatal check on each response and each byte. Get that green before you enable a single firmware regression. What was your first "real" green on a new SoC?</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><span></span><a class="next" href="02-axi-ahb-lane-bug-debug.html"><small>#2 →</small>AXI-to-AHB Bridge Debug: The `addr[2]` Lane Bug That Broke CSR Writes</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

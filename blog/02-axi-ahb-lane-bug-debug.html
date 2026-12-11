@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#2 AXI-to-AHB Bridge Debug: The `addr[2]` Lane Bug That Broke CSR Writes · SwapnaLoka Blog</title>
+<meta name="description" content="The directed test of the AI engine CSRs passed. The CPU test wrote CTRL = ENABLE | IRQ_EN (0x3), then CFG0 and TARGET, and read back 0x0000_0000. Same registers, same add…">
+<meta property="og:title" content="#2 AXI-to-AHB Bridge Debug: The `addr[2]` Lane Bug That Broke CSR Writes · SwapnaLoka Blog">
+<meta property="og:description" content="The directed test of the AI engine CSRs passed. The CPU test wrote CTRL = ENABLE | IRQ_EN (0x3), then CFG0 and TARGET, and read back 0x0000_0000. Same registers, same add…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/02-axi-ahb-lane-bug-debug.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/02-axi-ahb-lane-bug-debug.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #2</p>
+    <p class="post__series">Sweat To Register To Reality · #2</p>
+    <h1>AXI-to-AHB Bridge Debug: The `addr[2]` Lane Bug That Broke CSR Writes</h1>
+    <p class="post__meta">SoC Integration / Bus Debug · Advanced · 9 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="01-soc-bringup-directed-tests.html">01 Directed-test bring-up</a> · <a href="04-lane-aware-mmio-helpers.html">04 Lane-aware MMIO helpers</a> · <a href="15-robust-result-readback-mixed-width.html">15 Robust result readback</a> · 105 AI CSR readback P1 · 89 AXI64-to-AHB32 CSR bridge</p>
+<h2>Hook</h2>
+<p>The directed test of the AI engine CSRs passed. The CPU test wrote <code>CTRL = ENABLE | IRQ_EN</code> (<code>0x3</code>), then <code>CFG0</code> and <code>TARGET</code>, and read back <code>0x0000_0000</code>.
+Same registers, same addresses, two different truths. The 64-to-32-bit bridge in between was not honouring the byte strobes, and the AI slave had a strobe bug of its own.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> CPU-initiated writes to 32-bit AHB CSRs behind the AXI-to-AHB bridge read back as zero. A directed test of the same registers passed.</li>
+<li><strong>Root cause (two bugs stacked):</strong> (1) <code>axi_to_ahb_bridge.sv</code> ignored <code>wstrb</code> entirely. It always sent the low 32-bit lane to the captured address and always returned read data in the low lane. (2) The AI CSR slave <code>ahb_lite_ai_ctrl.v</code> derived its write strobe combinationally from <code>HSIZE</code>, so the strobe collapsed to byte-only once the bus went idle. Only byte 0 of each CSR was ever written.</li>
+<li><strong>Fix:</strong> capture <code>wstrb</code> and derive <code>wr_upper</code>, which drives <code>HADDR[2]</code> and selects the <code>HWDATA</code> lane. Mux read data into the AXI lane chosen by <code>addr_q[2]</code>, without touching <code>HADDR</code> on reads. Register the slave's write strobe in the address phase.</li>
+<li><strong>Result:</strong> lane-aware accessors on both sides (<code>mmio32_write</code> in firmware, <code>xai_ai_csr_write</code> in the TB). The same bridge lane logic now lives in the CVA6-based tree's <code>soc/rtl/soc64/axi_to_ahb_bridge.sv</code>.</li>
+</ul>
+<h2>Context</h2>
+<p>SoC64 connects a 64-bit AXI world (the RISC-V load/store unit) to 32-bit AHB slaves: UART, GPIO, the LPDDR5 and DMA CSRs, and the xAI Vision and AI engine blocks. In the original Simple RISC-V tree (now archived) the bridge is <code>ASIC_RTL/src/axi_to_ahb_bridge.sv</code>, sitting on AXI slot 15. The AI engine CSR block is AHB slot 6 at <code>0xA000_6000</code>, behind <code>ahb_interconnect_16</code>.</p>
+<p>The core's store path is the tricky part. As the bridge source puts it: "The RISC-V core may emit bus-width-aligned awaddr for narrow stores (e.g. awaddr=0x...000 with wstrb=0xF0 for a 32-bit write at +4)." The address alone does not say which 32-bit word you meant. The strobes do.</p>
+<p>At the time, the directed xAI CSR test drove the AI engine's AHB port with a direct AHB BFM. The integration notes record this: "same CSR register checks pass in the directed testcase (which uses a direct AHB BFM) but fail in the CPU testcase". So the directed test never crossed the bridge, which is why the two disagreed.</p>
+<p><strong>Figure 1: Where the value travels: CPU store vs the old directed path.</strong></p>
+<figure class="diagram"><a href="fig/02_axi_ahb_lane_bug_debug_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/02_axi_ahb_lane_bug_debug_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p>The AI engine registers involved (TB <code>tb_helpers.sv</code> and firmware <code>test_api_methods_common.h</code> agree):</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Register</th>
+<th>Offset</th>
+<th>Address</th>
+<th><code>addr[2]</code></th>
+<th>32-bit lane on 64-bit AXI</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CTRL</td>
+<td><code>+0x00</code></td>
+<td><code>0xA000_6000</code></td>
+<td>0</td>
+<td>low <code>[31:0]</code></td>
+</tr>
+<tr>
+<td>CFG0</td>
+<td><code>+0x04</code></td>
+<td><code>0xA000_6004</code></td>
+<td>1</td>
+<td>high <code>[63:32]</code></td>
+</tr>
+<tr>
+<td>TARGET</td>
+<td><code>+0x08</code></td>
+<td><code>0xA000_6008</code></td>
+<td>0</td>
+<td>low</td>
+</tr>
+<tr>
+<td>STATUS</td>
+<td><code>+0x10</code></td>
+<td><code>0xA000_6010</code></td>
+<td>0</td>
+<td>low</td>
+</tr>
+<tr>
+<td>RESULT_LO</td>
+<td><code>+0x14</code></td>
+<td><code>0xA000_6014</code></td>
+<td>1</td>
+<td>high</td>
+</tr>
+<tr>
+<td>RESULT_HI</td>
+<td><code>+0x18</code></td>
+<td><code>0xA000_6018</code></td>
+<td>0</td>
+<td>low</td>
+</tr>
+<tr>
+<td>STREAM_DATA</td>
+<td><code>+0x38</code></td>
+<td><code>0xA000_6038</code></td>
+<td>0</td>
+<td>low</td>
+</tr>
+</tbody>
+</table></div>
+<p>The fixed bridge treats writes and reads differently, on purpose.</p>
+<pre><code class="language-systemverilog">// Write: upper AHB word only when only high strobes are set (SW/SH/SB at +4..+7)
+wire wr_upper = (|wstrb_q[(AXI_DATA_WIDTH/8)-1:AHB_DATA_WIDTH/8]) &amp;&amp;
+                !(|wstrb_q[(AHB_DATA_WIDTH/8)-1:0]);
+// Read: lane select from the captured address
+wire rd_upper = addr_q[2];
+
+S_WR_ADDR: ahb_haddr = addr_q[AHB_ADDR_WIDTH-1:0];
+           ahb_haddr[2] = wr_upper;   // reconstruct word select from strobes
+S_WR_DATA: ahb_hwdata = wr_upper ? wdata_q[63:32] : wdata_q[31:0];
+S_RD_ADDR: ahb_haddr = addr_q[AHB_ADDR_WIDTH-1:0];   // exact, never rewritten
+S_RD_RESP: if (rd_upper) axi_rdata[63:32] = hrdata_q;
+           else          axi_rdata[31:0]  = hrdata_q;
+</code></pre>
+<p>Two rules are written into the source as comments:
+- <strong>Reads keep the exact address.</strong> "Do NOT change ahb_haddr[2] on reads — byte offsets (e.g. CSR +0x18) must stay exact; only S_RD_RESP lane mux uses addr_q[2]." (added the day after the main fix, together with registering <code>HRDATA</code>/<code>HRESP</code> at the handshake).
+- <strong>A full 64-bit store is a low-lane write.</strong> "Full-width SD (wstrb=0xFF) maps to a single AHB word using the <em>low</em> 32-bit lane. Firmware must put AHB peripheral payloads in bits[31:0] (prefer mmio32_write) or split 64-bit stores into two SW operations."</p>
+<p>The testbench writer mirrors the contract in <code>xai_ai_csr_write</code>:</p>
+<pre><code class="language-systemverilog">// axi_to_ahb_bridge: addr[2] selects 32-bit lane on 64-bit AXI
+if (reg_addr[2]) begin
+  wdata = {csr_val, 32'h0};
+  strb  = 8'hF0;
+end else begin
+  wdata = {32'h0, csr_val};
+  strb  = 8'h0F;
+end
+</code></pre>
+<p><strong>Figure 2: Write lane reconstruction vs read lane mux.</strong></p>
+<figure class="diagram"><a href="fig/02_axi_ahb_lane_bug_debug_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/02_axi_ahb_lane_bug_debug_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p><strong>Symptom.</strong> <code>test_xai_ai_engine_csr.c</code> writes CTRL, CFG0 and TARGET with <code>mmio32_write</code>, then reads each one back. The reads came back <code>0x00000000</code> (recorded as known issue "P1" in <code>IP/xAI_VISION_Behavioural/docs/INTEGRATION.md</code>). Other CPU tests on AHB slots, such as <code>ahb_uart_gpio_slots</code>, passed. The directed CSR test passed too.</p>
+<p><strong>What the waveform and the RTL showed</strong> (fix commit, 26 May 2026):
+- The old bridge never captured <code>wstrb</code>. It literally had <code>assign _unused = axi_wstrb[0];</code>. <code>HWDATA</code> was always <code>wdata[31:0]</code>, <code>HADDR</code> was always the captured AXI address, and read data always went to <code>rdata[31:0]</code>.
+- So a 32-bit store to CFG0 (<code>+0x4</code>), which the core can emit as an aligned address with <code>wstrb = 0xF0</code>, arrives at AHB as a write to the <code>+0x0</code> word carrying the <em>low-lane</em> bytes. That is consistent with both symptoms: CFG0 never written, CTRL overwritten.
+- Separately, <code>ahb_lite_ai_ctrl.v</code> computed <code>reg_wr_strb</code> combinationally from <code>HSIZE</code>. By the time the registered write was applied, the bus had gone idle and the strobe had collapsed to <code>4'b0001</code>. Only byte 0 of each CSR could change.
+- The old bridge also held <code>HSEL</code>/<code>NONSEQ</code> asserted in the response states. The fix removed these "phantom NONSEQ" cycles.</p>
+<p><strong>Why the directed test lied by omission.</strong> It drove the slave's AHB port directly, so neither the strobe handling nor the lane mux was in its path. It was a correct test of the wrong scope.</p>
+<p>The TB still carries one defensive scar. <code>tb_xai_assemble_result64</code> drops a low word equal to <code>0x0000_040a</code> when the high word is non-zero, with the comment "When addr[2] lane mux returns STATUS junk on LO, prefer the HI-beat word." Treat that as a smell to review, not as a pattern to copy.</p>
+<p><strong>Figure 3: Where the CFG0 value got lost (before the fix).</strong></p>
+<figure class="diagram"><a href="fig/02_axi_ahb_lane_bug_debug_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/02_axi_ahb_lane_bug_debug_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>wstrb</code> in bridge</td>
+<td>Ignored (<code>_unused = axi_wstrb[0]</code>)</td>
+<td>Captured into <code>wstrb_q</code> with the W beat</td>
+</tr>
+<tr>
+<td>Write word select</td>
+<td><code>HADDR</code> = AXI address as-is</td>
+<td><code>HADDR[2] = wr_upper</code>, <code>[1:0]</code> kept 0 for word <code>HSIZE</code></td>
+</tr>
+<tr>
+<td>Write data lane</td>
+<td>Always <code>wdata[31:0]</code></td>
+<td><code>wr_upper ? wdata[63:32] : wdata[31:0]</code></td>
+</tr>
+<tr>
+<td>Read address</td>
+<td>(not a rule)</td>
+<td>Exact <code>addr_q</code>, <code>HADDR[2]</code> never rewritten on reads</td>
+</tr>
+<tr>
+<td>Read data lane</td>
+<td>Always <code>rdata[31:0]</code></td>
+<td><code>rd_upper = addr_q[2]</code> selects the lane, data from registered <code>hrdata_q</code></td>
+</tr>
+<tr>
+<td>AI slave write strobe</td>
+<td>Combinational from <code>HSIZE</code>, collapsed on idle</td>
+<td>Registered with the write-phase signals</td>
+</tr>
+<tr>
+<td>Firmware accessor</td>
+<td>Mixed 64-bit stores possible</td>
+<td><code>mmio32_write</code> / <code>mmio32_read</code> (comment explains the +4/+8 hazard)</td>
+</tr>
+<tr>
+<td>TB accessor</td>
+<td>Direct AHB BFM for xAI CSRs</td>
+<td><code>xai_ai_csr_write/read</code> through the core AXI port with lane-aware <code>wstrb</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: Mixed-width bridge audit, as a checklist.</strong></p>
+<figure class="diagram"><a href="fig/02_axi_ahb_lane_bug_debug_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/02_axi_ahb_lane_bug_debug_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>From <code>SoC64/Archive/Simple_RISCV_System</code>:</p>
+<pre><code class="language-bash"># Directed AI CSR test (now through the core AXI port)
+make -C ASIC_RTL simulate-directed-only XAI_VISION=1 \
+  TESTCASE=TESTCASE_XAI_AI_ENGINE_CSR
+
+# CPU side of the same registers (stage first, then run)
+make -C ./software/testcases/simple_core_cpu_tests TEST=xai_ai_engine_csr stage
+# (cpu-regress uses TESTCASE_ALL for xai tests; the GPIO 0xA5/0x5A marker decides)
+make -C ./ASIC_RTL simulate-cpu-only XAI_VISION=1 TESTCASE=TESTCASE_ALL
+
+# Whole xAI CPU set (13 tests)
+make -C ASIC_RTL xai-cpu-regress
+</code></pre>
+<ul>
+<li>[ ] For any CSR at <code>+0x4</code>, <code>+0xC</code>, <code>+0x14</code>: check <code>awaddr</code>, <code>wstrb</code> and <code>HADDR[2]</code> together on the waveform.</li>
+<li>[ ] Compare one TB write and one CPU <code>sw</code> to the same address. They must produce the same AHB transfer.</li>
+<li>[ ] Read <code>RESULT_HI</code> (<code>+0x18</code>) after a known write. If the low lane shows STATUS-like data, suspect the read path.</li>
+<li>[ ] Confirm the slave latches its write strobe in the address phase, not from live <code>HSIZE</code>.</li>
+<li>[ ] Never do a 64-bit store to a 32-bit AHB peripheral unless the payload is in bits <code>[31:0]</code>.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li><strong>Mixed-width bridges are not memcpy.</strong> AXI speaks in aligned addresses plus strobes. AHB speaks in <code>HADDR[2]</code> plus <code>HSIZE</code>. The bridge must translate between them, and the translation differs for writes and reads.</li>
+<li><strong>Writes reconstruct, reads preserve.</strong> Derive the write word from <code>wstrb</code>. Never rewrite the read address. Choose the read lane from <code>addr[2]</code>.</li>
+<li><strong>One bus bug often hides another.</strong> The bridge fix alone would not have made CTRL read back correctly. The slave's collapsing strobe was waiting behind it.</li>
+<li><strong>A directed test that bypasses the bridge cannot find bridge bugs.</strong> Scope matters more than pass rate.</li>
+<li><strong>Encode the rule where the next person will look.</strong> The two lane rules are comments in the bridge, and the TB writer has the same rule in its own comment.</li>
+<li><strong>Workarounds in the TB are debt.</strong> A junk-value filter in a result helper should come with an owner and an exit plan.</li>
+</ol>
+<h2>CTA</h2>
+<p>Audit every 64-to-32 bridge in your SoC with one CSR write and read at <code>addr[2] = 1</code> (<code>+0x4</code>, <code>+0x14</code>) and one at <code>addr[2] = 0</code> (<code>+0x18</code>). Do it from the testbench through the real master port, and then from firmware. If they disagree, the bridge is your first suspect, and the slave's strobe logic is your second.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="01-soc-bringup-directed-tests.html"><small>← #1</small>How We Brought Up a Custom RISC-V SoC with Directed Tests</a><a class="next" href="03-false-pass-testbench-lessons.html"><small>#3 →</small>Why PASS Was Not Really PASS: Lessons from False-Positive Testbenches</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

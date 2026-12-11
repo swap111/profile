@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#30 From Sweat to Register to Reality: A Product-Grade Validation Story · SwapnaLoka Blog</title>
+<meta name="description" content="This part of the series closes not because bring-up is finished, but because we can now say what &quot;product-grade&quot; means for this SoC, point at the file that enforces each part, and …">
+<meta property="og:title" content="#30 From Sweat to Register to Reality: A Product-Grade Validation Story · SwapnaLoka Blog">
+<meta property="og:description" content="This part of the series closes not because bring-up is finished, but because we can now say what &quot;product-grade&quot; means for this SoC, point at the file that enforces each part, and …">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/30-product-grade-validation-story.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/30-product-grade-validation-story.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #30</p>
+    <p class="post__series">Sweat To Register To Reality · #30</p>
+    <h1>From Sweat to Register to Reality: A Product-Grade Validation Story</h1>
+    <p class="post__meta">Validation Strategy · Intermediate · 10 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="01-soc-bringup-directed-tests.html">01 SoC bring-up directed tests</a> · <a href="03-false-pass-testbench-lessons.html">03 False PASS lessons</a> · <a href="17-regression-summary-signal-to-noise.html">17 Regression summary signal to noise</a> · <a href="21-csr-smoke-to-e2e-golden.html">21 CSR smoke to E2E golden</a> · <a href="23-reproducible-debug-loops.html">23 Reproducible debug loops</a> · <a href="24-ci-for-hardware-regressions.html">24 CI for hardware regressions</a> · <a href="25-deferred-work-open-tasks-discipline.html">25 OPEN_TASKS discipline</a> · <a href="28-integration-ready-ip-definition.html">28 Integration-ready IP</a> · <a href="29-force-hook-to-real-path-migration.html">29 Force to real paths</a></p>
+<h2>Hook</h2>
+<p>This part of the series closes not because bring-up is finished, but because we can now say what "product-grade" means for this SoC, point at the file that enforces each part, and list what it does not cover yet.
+None of it is clever. It is a stack of small rules that make a regression hard to fool.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> early runs "passed" because a log ended quietly, a test forced the signal it was meant to check, or a laptop had an RTL file CI did not.</li>
+<li><strong>Root cause:</strong> no shared definition of evidence. Pass, fail and "no result" looked the same to a script.</li>
+<li><strong>Fix:</strong> four pillars: layered evidence, honest contracts, reproducible infrastructure, realistic stimulus paths. Each one is a script, a Makefile target or a tracked doc.</li>
+<li><strong>Result:</strong> on the SoC64-M tree, 18 directed tests, 19 CPU tests and 13 xAI tests run through make targets whose summary says <code>OVERALL: FAIL</code> unless every log has a PASS marker.</li>
+</ul>
+<h2>Context</h2>
+<p>Most of this series came from SoC64-M, a simple RV64I SoC (tree archived 23 Sep 2026 under <code>SoC64/Archive/Simple_RISCV_System</code>). The same methods now run on the CVA6-based SoC64-A tree, which carries 82 directed <code>.svh</code> tests (13 of them xAI).</p>
+<p><strong>Figure 1: The validation stack on SoC64-M.</strong></p>
+<figure class="diagram"><a href="fig/30_product_grade_validation_story_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/30_product_grade_validation_story_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<h3>Pillar 1: Layered evidence</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Directed (TB drives the core port)</th>
+<th>CPU (firmware on the core)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bus</td>
+<td>slot matrix, AHB UART/GPIO slots</td>
+<td><code>ahb_uart_gpio_slots</code> CPU image</td>
+</tr>
+<tr>
+<td>Peripheral</td>
+<td>GPIO 10 iterations, UART loopback</td>
+<td><code>gpio_walk</code>, <code>uart_hello</code></td>
+</tr>
+<tr>
+<td>DRAM / DMA</td>
+<td>enable-gate negative test, DMA pipeline</td>
+<td><code>lpddr5_behav</code>, <code>dma_memcpy</code></td>
+</tr>
+<tr>
+<td>Accelerator</td>
+<td>13 xAI tests</td>
+<td><code>xai-cpu-regress</code> mirror, 20M cycles</td>
+</tr>
+<tr>
+<td>Debug (FPGA)</td>
+<td>BSCANE2 to AXI debug pipe with OpenOCD (<code>genesys2_bscan.cfg</code>)</td>
+<td>RAM load template</td>
+</tr>
+</tbody>
+</table></div>
+<p>The CVA6 tree adds the PULP <code>riscv-dbg</code> debug module (<code>corev_apu/riscv-dbg</code>). On SoC64-M the <code>riscv_dbg</code> OpenOCD config is a template only; it is not in the synthesized netlist.</p>
+<h3>Pillar 2: Honest contracts</h3>
+<p>Every testcase ends with one of two lines from <code>tb_helpers.sv</code>:</p>
+<pre><code class="language-systemverilog">$display(&quot;[TB][RESULT] TEST PASS: %s&quot;, test_name);
+$display(&quot;[TB][RESULT] TEST FAIL: %s: %s&quot;, test_name, reason);
+</code></pre>
+<p><code>scripts/regress_summary.py</code> classifies each log as PASS, FAIL or UNKNOWN, and treats UNKNOWN as failure:</p>
+<pre><code class="language-python">overall = &quot;PASS&quot; if n_fail == 0 and n_unk == 0 and n_pass &gt; 0 else &quot;FAIL&quot;
+</code></pre>
+<p><code>OPEN_TASKS.md</code> is the "single source of truth for pending work", and <code>INTEGRATION.md</code> keeps numbered open items (P1–P3) next to the map they affect.</p>
+<h3>Pillar 3: Reproducible infrastructure</h3>
+<p><code>scripts/sim_log_record.sh</code> writes a header and footer into every log with the simulator, mode, testcase define, plusargs and a <code>REPRODUCE</code> command. A real artifact from the repo:</p>
+<pre><code class="language-text">[SIM-LOG] REPRODUCE from ASIC_RTL/:
+[SIM-LOG]   cd .../ASIC_RTL &amp;&amp; make simulate-directed-only SIMULATOR=VERILATOR TESTCASE=TESTCASE_SANITY_PRECHECK SIM_LOG_TAG=DIRECTED_ONLY_SANITY_PRECHECK SIM_PLUSARGS=&quot;+DIRECTED_ONLY +NO_VCD&quot;
+...
+[TB][RESULT] TEST PASS: directed
+</code></pre>
+<p>The Azure pipeline calls the same make targets a laptop does (<code>make compile</code>, <code>make mini-regress</code>, <code>make full-regress</code> on the CVA6 tree).</p>
+<h3>Pillar 4: Realistic paths</h3>
+<p>No <code>force</code> in any testcase. Directed stimulus enters at the core master port. AI operands go through <code>REG_STREAM_DATA</code>. Lane-aware helpers pick <code>wstrb</code> from <code>addr[2]</code> to match the bridge (<code>wr_upper</code> from strobes, <code>rd_upper</code> from <code>addr[2]</code>).</p>
+<p><strong>Figure 2: How one log becomes a merge decision.</strong></p>
+<figure class="diagram"><a href="fig/30_product_grade_validation_story_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/30_product_grade_validation_story_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>Each pillar exists because of a specific failure earlier in the series.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Failure mode</th>
+<th>Where it bit</th>
+<th>Rule it produced</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Log ended without a verdict and was read as green</td>
+<td>early regress scripts</td>
+<td>UNKNOWN counts as failure</td>
+</tr>
+<tr>
+<td>Test forced the peripheral port it was meant to verify</td>
+<td>v0 GPIO and UART tests</td>
+<td>stimulus only at the core master port</td>
+</tr>
+<tr>
+<td>Wrong AXI lane wrote the neighbour register</td>
+<td><code>+0x38</code> STREAM_DATA, RESULT readback</td>
+<td>lane-aware helpers in TB and firmware</td>
+</tr>
+<tr>
+<td>Failing run could not be rerun the same way</td>
+<td>early debug loops</td>
+<td>REPRODUCE line in every log</td>
+</tr>
+<tr>
+<td>IP passed its own TB, failed in the SoC</td>
+<td>xAI package handoff</td>
+<td>flat filelist, integration doc, SoC tests</td>
+</tr>
+<tr>
+<td>A feature quietly "almost done"</td>
+<td>ucode, observability CSRs</td>
+<td>phase-gated <code>OPEN_TASKS.md</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The audit for this article also found where the rules have drifted. After the move under <code>Archive/</code>, the default <code>XAI_PKG_ROOT</code> no longer resolves. The integration doc's AI register table stops at <code>0x20</code> while the RTL decodes up to <code>0x38</code>. A product-grade process still needs someone to run it.</p>
+<p><strong>Figure 3: Sweat, register, reality.</strong></p>
+<figure class="diagram"><a href="fig/30_product_grade_validation_story_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/30_product_grade_validation_story_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Verdict</td>
+<td>grep for "PASS" by eye</td>
+<td><code>[TB][RESULT]</code> marker, <code>regress_summary.py</code>, OVERALL line</td>
+</tr>
+<tr>
+<td>Test lists</td>
+<td>hand-maintained</td>
+<td>auto-discovered from <code>tc_*.svh</code> and <code>test_*.c</code> (xAI excluded, run by its own target)</td>
+</tr>
+<tr>
+<td>CPU budget</td>
+<td>ad hoc</td>
+<td>fast: 5 tests × 1.5M cycles; full: 7M cycles per test; xAI CPU: 20M</td>
+</tr>
+<tr>
+<td>Rerun</td>
+<td>memory and shell history</td>
+<td>REPRODUCE line in every log</td>
+</tr>
+<tr>
+<td>Deferred work</td>
+<td>"we'll get to it"</td>
+<td><code>OPEN_TASKS.md</code> phases with exit criteria</td>
+</tr>
+</tbody>
+</table></div>
+<p>The phase gates in <code>OPEN_TASKS.md</code>:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Goal</th>
+<th>Exit criteria (as written)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 Genesys2 demo</td>
+<td>repeatable board demo</td>
+<td>three cold boots; UART banner + GPIO <code>0xA5</code> marker without re-synth</td>
+</tr>
+<tr>
+<td>2 xAI product</td>
+<td>vision to AI data path on FPGA, not CSR-only</td>
+<td>named demo (frame in, score out on UART), reproducible from a release tag</td>
+</tr>
+<tr>
+<td>3 ASIC signoff</td>
+<td>tapeout-ready RTL + verification closure</td>
+<td>frozen tag; regress summaries PASS; signoff waivers documented</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: Release-candidate gate.</strong></p>
+<figure class="diagram"><a href="fig/30_product_grade_validation_story_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/30_product_grade_validation_story_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<p>What "product-grade" does not cover yet, all written down:
+- Real FCN/ANN/CNN microcode hex: queued in <code>OPEN_TASKS.md</code>; <code>ucode_loaded</code> is a timer in the behavioural model.
+- AI DONE interrupt service routine: "Partial" in Phase 2.
+- 128-bit AXI: deferred until LPDDR5 Stage 2 or a wide master needs it.
+- <code>riscv-dbg</code> on the SoC64-M FPGA netlist: template only.
+- The encrypted vision pipeline delivery: not in the Verilator regress; the behavioural package stands in.</p>
+<h2>Repro / Checklist</h2>
+<p>From <code>SoC64/Archive/Simple_RISCV_System/ASIC_RTL</code>:</p>
+<pre><code class="language-bash">make directed-regress            # 18 auto-discovered tc_*.svh, then the summary
+make cpu-regress-fast            # gpio_walk sanity_precheck uart_hello lpddr5_behav dma_memcpy at 1.5M cycles
+make cpu-regress                 # all auto-discovered CPU tests at 7M cycles
+make xai-directed-regress XAI_PKG_ROOT=&lt;repo&gt;/SoC64/IP/xAI_VISION_Behavioural \
+  MIPI_CSI2_ROOT=&lt;repo&gt;/SoC64/IP/MIPI_CSI-2/Behavioural_RTL
+</code></pre>
+<ul>
+<li>[ ] <code>directed_regress_summary.txt</code> says <code>OVERALL: PASS</code></li>
+<li>[ ] <code>cpu_regress_summary.txt</code> says <code>OVERALL: PASS</code> at full cycles</li>
+<li>[ ] xAI regress if the product includes xAI</li>
+<li>[ ] Phase exit criteria in <code>OPEN_TASKS.md</code> met as written</li>
+<li>[ ] No open P1 in <code>INTEGRATION.md</code></li>
+<li>[ ] FPGA bitstream smoke if shipping a hardware demo</li>
+<li>[ ] Docs diffed against RTL for every register touched since the last tag</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>Define evidence before you add tests. A test without a machine-readable verdict is a demo.</li>
+<li>Make "no result" a failure. It is the cheapest rule with the biggest payoff.</li>
+<li>Put the rerun command in the log. Debug time drops when nobody has to reconstruct a run.</li>
+<li>Write the limits down with the same care as the features. Phase gates turn "not yet" into a plan.</li>
+<li>Inject stimulus where the CPU would. Everything downstream should be the RTL you ship.</li>
+<li>Re-audit the process itself. Paths move, docs drift, and a gate that cannot run is not a gate.</li>
+</ol>
+<h2>CTA</h2>
+<p>Write your own four pillars: evidence, contracts, reproducibility, realistic paths. Next to each, name the file or target that enforces it. Any pillar without a file is a habit, not a process. Fix that one first.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="29-force-hook-to-real-path-migration.html"><small>← #29</small>From Force Hooks to Real Paths: A Migration Story</a><a class="next" href="31-resnet50-rvv-qemu-smoke.html"><small>#31 →</small>ResNet50-Inspired RVV Smoke on QEMU</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

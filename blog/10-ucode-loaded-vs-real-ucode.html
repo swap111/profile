@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#10 Ucode Loaded vs Real Ucode: The Gap Between Ready and Correct · SwapnaLoka Blog</title>
+<meta name="description" content="STATUS bit 3 is called ucode_loaded. In our behavioural AI engine it goes high when a 4-bit counter reaches 8 after enable. No microcode is read and nothing is checked. Every tes…">
+<meta property="og:title" content="#10 Ucode Loaded vs Real Ucode: The Gap Between Ready and Correct · SwapnaLoka Blog">
+<meta property="og:description" content="STATUS bit 3 is called ucode_loaded. In our behavioural AI engine it goes high when a 4-bit counter reaches 8 after enable. No microcode is read and nothing is checked. Every tes…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/10-ucode-loaded-vs-real-ucode.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/10-ucode-loaded-vs-real-ucode.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #10</p>
+    <p class="post__series">Sweat To Register To Reality · #10</p>
+    <h1>Ucode Loaded vs Real Ucode: The Gap Between Ready and Correct</h1>
+    <p class="post__meta">AI Accelerator Bring-Up / Behavioural Models · Intermediate · 8 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="13-ai-engine-start-sequence.html">13 AI engine start sequence</a> · <a href="09-irq-done-sticky-done-debug.html">09 IRQ done vs sticky done</a> · <a href="06-golden-self-check-for-ai.html">06 Golden self-check for AI</a> · <a href="18-status-register-truthiness.html">18 Status register truthiness</a> · <a href="25-deferred-work-open-tasks-discipline.html">25 Deferred work and OPEN_TASKS</a> · 100 ResNet systolic 120 TOPS upgrade</p>
+<h2>Hook</h2>
+<p>STATUS bit 3 is called <code>ucode_loaded</code>. In our behavioural AI engine it goes high when a 4-bit counter reaches 8 after enable. No microcode is read and nothing is checked.
+Every testbench task and every CPU test waits for that bit before it starts the engine. That is the right habit. But the bit only means "the boot timer expired", not "your program is in place".</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> a STATUS bit whose name promises more than the RTL delivers. In the behavioural model, <code>ucode_loaded</code> is a timer, and a start command issued before it rises is silently dropped.</li>
+<li><strong>Root cause:</strong> <code>ai_engine_microcontroller.v</code> sets <code>ucode_loaded</code> from <code>boot_counter == 8</code>. There is no fetch, no program counter and no CRC. The bit clears again on soft reset or when enable drops.</li>
+<li><strong>What we do:</strong> gate <code>start</code> on bit 3 in every flow (TB task <code>xai_ai_wait_ucode_loaded</code>, firmware <code>ai_wait_ucode</code>). Keep "real microcode" as a named deferred item in <code>OPEN_TASKS.md</code>, with the observability CSRs it will need.</li>
+<li><strong>Result:</strong> the start protocol firmware learns today will still be right when real microcode arrives. The one thing that changes is how long the wait lasts and what can make it fail.</li>
+</ul>
+<h2>Context</h2>
+<p>SoC64's xAI block (<code>SoC64/IP/xAI_VISION_Behavioural</code>) pairs a vision pipeline with a behavioural AI engine on AHB slot 6 at <code>0xA000_6000</code>. The engine's top, <code>axi_ai_engine_top.v</code>, contains a register map, an operand FIFO with a three-way source mux, a crossbar to the compute clusters, and a small "microcontroller" that sequences a run.</p>
+<p>That microcontroller is a behavioural stand-in. It counts dispatched operand words and raises <code>finish_pulse</code> when <code>words_dispatched == words_target</code>. It also declares a multi-layer FSM (<code>LS_LAYER_INIT</code>, <code>LS_SKIP</code>, <code>LS_WEIGHT_SWAP</code>, <code>LS_ALL_DONE</code>, and so on). In this integration, though, the top ties <code>.cfg_total_layers(8'd0)</code>, so only the single-pass path is reachable.</p>
+<p>The real AI cores we ship firmware for do run microcode. In the MCU10-class runtime (<code>edge-sw</code>), <code>write_ucode()</code> writes the program into the broadcast window starting at word <code>0x100</code>. The run then starts by setting <code>EN_UNCTR</code> (bit 25) in the AI-core control register. The behavioural engine skips all of that.</p>
+<p><strong>Figure 1: Where <code>ucode_loaded</code> comes from in the behavioural engine.</strong></p>
+<figure class="diagram"><a href="fig/10_ucode_loaded_vs_real_ucode_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/10_ucode_loaded_vs_real_ucode_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p>The whole "boot" is these lines in <code>ai_engine_microcontroller.v</code>:</p>
+<pre><code class="language-verilog">if (soft_reset || !engine_enable) begin
+    ucode_loaded &lt;= 1'b0;
+    boot_counter &lt;= 4'd0;
+    // ... run state cleared
+end else begin
+    if (!ucode_loaded) begin
+        boot_counter &lt;= boot_counter + 1'b1;
+        if (boot_counter == 4'd8)
+            ucode_loaded &lt;= 1'b1;
+    end
+    if (start_cmd &amp;&amp; !run_active &amp;&amp; ucode_loaded) begin
+        run_active       &lt;= 1'b1;
+        core_start_pulse &lt;= 1'b1;
+        words_target     &lt;= (cfg_vector_len == 16'd0) ? 16'd1 : cfg_vector_len;
+    end
+end
+</code></pre>
+<p>Three consequences follow directly from the RTL:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Behaviour</th>
+<th>What the code does</th>
+<th>Why it matters</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Boot time</td>
+<td>Counter runs only while <code>engine_enable</code> is set. The bit rises when the counter reaches 8, about nine clocks after enable</td>
+<td>Waiting is cheap in sim, so nobody notices it is a timer</td>
+</tr>
+<tr>
+<td>Re-boot</td>
+<td><code>soft_reset</code> or <code>enable = 0</code> clears the bit and the counter</td>
+<td>Toggling enable forces a fresh wait before the next start</td>
+</tr>
+<tr>
+<td>Early start</td>
+<td><code>start_cmd</code> is ANDed with <code>ucode_loaded</code>. An early start is dropped, with no error flag</td>
+<td>The run never begins, and <code>done</code> never comes</td>
+</tr>
+</tbody>
+</table></div>
+<p>The register view (<code>ai_engine_reg_map.v</code>):</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Register</th>
+<th>Offset</th>
+<th>Bits used here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CTRL</td>
+<td><code>+0x00</code></td>
+<td><code>[0]</code> enable, <code>[1]</code> irq_en, <code>[2]</code> start (pulse), <code>[3]</code> soft_reset (pulse), <code>[8]</code> clr_done, <code>[9]</code> clr_overflow</td>
+</tr>
+<tr>
+<td>STATUS</td>
+<td><code>+0x10</code></td>
+<td><code>[0]</code> busy, <code>[1]</code> done (sticky), <code>[2]</code> overflow (sticky), <code>[3]</code> ucode_loaded, <code>[31:8]</code> samples consumed <code>[23:0]</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Both sides of the SoC wait the same way. The TB task polls up to 300 times (a CSR read plus 4 clocks per poll), then fails hard:</p>
+<pre><code class="language-systemverilog">do begin
+  xai_ai_csr_read(TB_XAI_AI_REG_STATUS, st, resp);
+  guard++;
+  repeat (4) @(posedge clk);
+end while (!st[3] &amp;&amp; guard &lt; max_cycles);
+tb_check_u32_fatal(&quot;AI ucode loaded&quot;, {31'd0, st[3]}, 32'h1);
+</code></pre>
+<p>The firmware helper in <code>test_api_methods_common.h</code> does the same with <code>AI_STATUS_UCODE</code> (<code>0x8</code>) and a 50,000-iteration loop. Six of the archived xAI CPU tests call it.</p>
+<p><strong>Figure 2: The behavioural boot and run FSM, as the RTL actually behaves.</strong></p>
+<figure class="diagram"><a href="fig/10_ucode_loaded_vs_real_ucode_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/10_ucode_loaded_vs_real_ucode_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>The trap is the start that gets dropped. Suppose firmware writes <code>CTRL = 0x7</code> (enable, irq_en and start together) from cold. The register map registers enable and the start pulse on the same clock, so the start reaches the microcontroller while the boot counter is still at 0. The start is dropped. No error bit is set and no IRQ fires. The engine just sits in "Ready" once the counter expires.</p>
+<p>What you see is the done-wait timing out. The TB task prints a one-line status dump before it fails:</p>
+<pre><code class="language-text">[TB] AI STATUS on done timeout: busy=%0d done=%0d ucode=%0d ovf=%0d irq_seen=%0d
+</code></pre>
+<p><code>busy=0 done=0 ucode=1 ovf=0</code> is the signature of "start never accepted". <code>ucode=0</code> means enable was never set, or a soft reset came in between. Neither case points at the compute path. Both point at the order of operations.</p>
+<p>An earlier version of this article said that an early start was "accepted" and walked undefined opcodes into an overflow. The RTL does not support that story. There is no program counter to walk, and the start is refused. Overflow in this engine comes from the operand FIFO refusing a valid word: the selected source is valid while the engine is disabled or the FIFO is full. That is a different bug, with a different fix.</p>
+<p>There is a second, quieter case worth checking. The standalone IP bench (<code>AXI_AI_Engine/tb/tb_top.v</code>) calls <code>wait_ucode_loaded()</code> straight after reset, before any CTRL write. Since the counter only runs while enable is set, under the current RTL that wait looks unable to succeed. I have not re-run that bench to confirm it, so I treat it as a review item, not a result. Either way, it shows how easily "loaded" gets read as "true after reset" when the code says "true after enable plus nine clocks".</p>
+<p><strong>Figure 3: Where the start command gets lost.</strong></p>
+<figure class="diagram"><a href="fig/10_ucode_loaded_vs_real_ucode_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/10_ucode_loaded_vs_real_ucode_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Meaning of bit 3</td>
+<td>Assumed to mean "program present"</td>
+<td>Written down as "boot timer expired after enable" in the behavioural model</td>
+</tr>
+<tr>
+<td>Start order</td>
+<td>Some helpers combine enable and start</td>
+<td>Directed AI runs write <code>CTRL = 0x3</code>, wait for bit 3, program CFG0, then write <code>0x7</code></td>
+</tr>
+<tr>
+<td>Firmware</td>
+<td><code>ai_wait_ucode()</code> before checks</td>
+<td>Same; <code>ai_start_and_wait()</code> (which writes enable, irq_en and start together) is only safe after the wait</td>
+</tr>
+<tr>
+<td>Real microcode</td>
+<td>Implied by the bit name</td>
+<td>Queued in <code>OPEN_TASKS.md</code>: "full FCN/ANN/CNN inference with ucode hex still queued"</td>
+</tr>
+<tr>
+<td>Observability</td>
+<td>None</td>
+<td>Deferred list names <code>ucode_version</code>, <code>ucode_crc_ok</code>, <code>ucode_pc</code>, <code>last_opcode</code>, <code>err_code</code></td>
+</tr>
+<tr>
+<td>Error handling</td>
+<td>Early start silently dropped</td>
+<td>Deferred: "directed tests for legal/illegal mode combinations and microcode error handling"</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: What a real <code>ucode_loaded</code> should have to prove before it goes high.</strong></p>
+<figure class="diagram"><a href="fig/10_ucode_loaded_vs_real_ucode_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/10_ucode_loaded_vs_real_ucode_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>From <code>SoC64/Advanced_RISCV_System/soc</code> (CVA6-based tree, xAI enabled):</p>
+<pre><code class="language-bash"># Canonical directed run: enable, wait ucode, CFG0, start, 4 operands, golden check
+make simulate-directed-only XAI_VISION=1 TESTCASE=TESTCASE_XAI_NN_SIMPLE_CNN
+
+# CSR-level check that includes the ucode_loaded read
+make simulate-directed-only XAI_VISION=1 TESTCASE=TESTCASE_XAI_AI_ENGINE_CSR
+</code></pre>
+<ul>
+<li>[ ] Write enable (<code>CTRL = 0x3</code>) as its own write. Poll STATUS bit 3. Only then set the start bit.</li>
+<li>[ ] On a done timeout, read the dump: <code>busy=0 done=0 ucode=1</code> means the start was never accepted.</li>
+<li>[ ] After any soft reset or enable toggle, wait for bit 3 again.</li>
+<li>[ ] Do not wait for bit 3 before enable has been written. It cannot rise.</li>
+<li>[ ] For each "ready" bit, write one sentence saying what sets it, in the integration doc.</li>
+<li>[ ] Keep two separate tests once real microcode arrives: "ucode loads and validates" and "ucode executes correctly".</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li><strong>A status bit is a contract, and its name is the first line of that contract.</strong> <code>ucode_loaded</code> names a promise that the behavioural model does not keep. Say so where people read the register map.</li>
+<li><strong>Silent drops are the most expensive behaviour to debug.</strong> An early start that is refused with no error flag shows up as a timeout thousands of cycles later. A sticky "start rejected" bit would have pointed straight at it.</li>
+<li><strong>Keep the protocol even when the stub makes it trivial.</strong> Waiting nine clocks feels pointless, but firmware that waits correctly against the stub will also wait correctly against real microcode loading.</li>
+<li><strong>Know your timeout signature.</strong> busy/done/ucode/overflow in one dump line tells you which stage refused the work.</li>
+<li><strong>Name the gap in the backlog with concrete CSRs.</strong> <code>ucode_crc_ok</code>, <code>ucode_pc</code> and <code>err_code</code> turn "real ucode later" into an interface someone can review today.</li>
+<li><strong>Declared is not reachable.</strong> The layer FSM looks impressive, but with <code>cfg_total_layers</code> tied to 0 it never runs here. Read the top-level ties before quoting features.</li>
+</ol>
+<h2>CTA</h2>
+<p>Pick the "ready" or "loaded" bit in your accelerator's STATUS register. Write one sentence: "This bit goes high when ______." If the honest answer is "a counter expired", label it as a stub in the integration doc and add the bits real silicon will need.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="09-irq-done-sticky-done-debug.html"><small>← #9</small>IRQ, Done and Sticky Done, Debugging Completion Semantics</a><a class="next" href="11-tests-that-catch-integration-bugs.html"><small>#11 →</small>Tests That Actually Catch Integration Bugs: A SoC64 Case Study</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#6 Golden Self-Check for AI Blocks: When the Accelerator Must Prove Its Math · SwapnaLoka Blog</title>
+<meta name="description" content="STATUS.done = 1 tells you the engine stopped. It does not tell you it computed the right dot product. On SoC64 we added a reference model to the SoC testbench and made the RESUL…">
+<meta property="og:title" content="#6 Golden Self-Check for AI Blocks: When the Accelerator Must Prove Its Math · SwapnaLoka Blog">
+<meta property="og:description" content="STATUS.done = 1 tells you the engine stopped. It does not tell you it computed the right dot product. On SoC64 we added a reference model to the SoC testbench and made the RESUL…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/06-golden-self-check-for-ai.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/06-golden-self-check-for-ai.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #6</p>
+    <p class="post__series">Sweat To Register To Reality · #6</p>
+    <h1>Golden Self-Check for AI Blocks: When the Accelerator Must Prove Its Math</h1>
+    <p class="post__meta">AI Accelerator Verification · Intermediate · 8 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="03-false-pass-testbench-lessons.html">03 False-pass testbench lessons</a> · <a href="04-lane-aware-mmio-helpers.html">04 Lane-aware MMIO helpers</a> · <a href="10-ucode-loaded-vs-real-ucode.html">10 ucode_loaded vs real ucode</a> · <a href="13-ai-engine-start-sequence.html">13 AI engine start sequence</a> · <a href="21-csr-smoke-to-e2e-golden.html">21 CSR smoke to E2E golden</a></p>
+<h2>Hook</h2>
+<p><code>STATUS.done = 1</code> tells you the engine stopped. It does not tell you it computed the right dot product.
+On SoC64 we added a reference model to the SoC testbench and made the <code>RESULT</code> readback a hard <code>$fatal</code> on mismatch.
+Then we found out the model was only true for one engine configuration.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> AI tests that only wait for <code>done</code> prove plumbing, not arithmetic.</li>
+<li><strong>Root cause:</strong> "done" is a control-path signal. Wrong operand count, wrong dispatch order, wrong lane on readback all still end in <code>done = 1</code>.</li>
+<li><strong>Fix:</strong> a golden function in <code>tb_helpers.sv</code> that mirrors the engine's per-core MAC formula and its round-robin dispatch order. <code>tc_xai_nn_simple_cnn</code> compares the 64-bit result against it with <code>tb_check_u64_fatal</code>.</li>
+<li><strong>Result:</strong> one fixed four-word vector, one hand-checkable expected value (2072, <code>0x818</code>, for the vector below), and a test that fails loudly if any part of the path is wrong.</li>
+</ul>
+<h2>Context</h2>
+<p>The xAI behavioural AI engine sits in AHB slot 6 at <code>0xA000_6000</code> on the SoC64 simple-core SoC (archived tree <code>SoC64/Archive/Simple_RISCV_System</code>). The testbench (or the CPU) pushes 32-bit operand words through <code>STREAM_DATA (+0x38)</code>. Each word is dispatched to one core. Each core multiplies the four int8 bytes of the word against synthetic weights and accumulates. The sum across cores is read from <code>RESULT_LO (+0x14)</code> and <code>RESULT_HI (+0x18)</code>.</p>
+<p>The full engine defaults to 8 clusters × 8 cores × 2048 MACs per core. For simulation, <code>asic_top.v</code> instantiates it with <code>XAI_AI_FAST_SIM</code>: 2 clusters × 2 cores × 8 MACs per core, and an AI FIFO depth of 8. <code>make ... XAI_VISION=1</code> sets that define. The golden model is written for this small configuration.</p>
+<p><strong>Figure 1: Where the golden check sits (SoC slice).</strong></p>
+<figure class="diagram"><a href="fig/06_golden_self_check_for_ai_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/06_golden_self_check_for_ai_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<h3>The arithmetic the model mirrors</h3>
+<p>In <code>ai_engine_inter_core.v</code>, per accepted word, the core computes <code>cycle_sum</code> over <code>MACS_PER_CORE</code> steps. Step <code>i</code> uses activation byte <code>i % 4</code> and a weight that depends on the mode, the step and the core ID:</p>
+<pre><code class="language-verilog">if (cfg_mode[0]) begin
+    w = $signed({4'd0, cfg_mode[3:0]}) + $signed(i[4:0]) + $signed(CORE_ID[4:0]) + 8'sd1;
+end else begin
+    w = 8'sd1 + $signed(i[2:0]) + $signed(CORE_ID[2:0]);
+end
+mul = act * w;
+cycle_sum = cycle_sum + mul;
+</code></pre>
+<p><code>tb_xai_model_cycle_sum(word, core_id, macs_per_core, mode)</code> in <code>tb_helpers.sv</code> is the same loop, line for line.</p>
+<h3>The dispatch order</h3>
+<p>The top keeps an outer round-robin over clusters (<code>rr_cluster</code>, reset on start). Each cluster keeps an inner round-robin over its cores (<code>rr_core</code>). With 2 × 2, consecutive words land on core 0, core 2, core 1, core 3. The golden encodes that order explicitly:</p>
+<pre><code class="language-systemverilog">// RR dispatch: word0-&gt;core0, word1-&gt;core2, word2-&gt;core1, word3-&gt;core3 (2x2 clusters).
+tb_xai_golden_accum_4words =
+    tb_xai_model_cycle_sum(w0, 0, 8, mode) +
+    tb_xai_model_cycle_sum(w1, 2, 8, mode) +
+    tb_xai_model_cycle_sum(w2, 1, 8, mode) +
+    tb_xai_model_cycle_sum(w3, 3, 8, mode);
+</code></pre>
+<h3>Worked example (mode = 1, 8 MACs per core)</h3>
+<p>With mode 1 the weight is <code>i + core + 2</code>. Each byte is used twice (steps k and k+4), so byte k of a word gets coefficient <code>2k + 2·core + 8</code>.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Word</th>
+<th>Core</th>
+<th>Bytes (a0..a3)</th>
+<th>Coefficients</th>
+<th>Partial sum</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x04030201</td>
+<td>0</td>
+<td>1, 2, 3, 4</td>
+<td>8, 10, 12, 14</td>
+<td>120</td>
+</tr>
+<tr>
+<td>0x08070605</td>
+<td>2</td>
+<td>5, 6, 7, 8</td>
+<td>12, 14, 16, 18</td>
+<td>400</td>
+</tr>
+<tr>
+<td>0x0C0B0A09</td>
+<td>1</td>
+<td>9, 10, 11, 12</td>
+<td>10, 12, 14, 16</td>
+<td>556</td>
+</tr>
+<tr>
+<td>0x100F0E0D</td>
+<td>3</td>
+<td>13, 14, 15, 16</td>
+<td>14, 16, 18, 20</td>
+<td>996</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td></td>
+<td></td>
+<td></td>
+<td><strong>2072 (0x818)</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>These are derived from the model code, not copied from a simulation log. If someone swaps the dispatch order, the coefficients move between words and the total changes. That is the point: the expected value is sensitive to the thing you most want to check.</p>
+<h3>The testcase flow (<code>tc_xai_nn_simple_cnn.svh</code>)</h3>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Call</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>xai_ai_csr_write(CTRL, ...)</code></td>
+<td><code>0x3</code></td>
+<td>enable + irq_en</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>xai_ai_wait_ucode_loaded()</code></td>
+<td>STATUS bit 3</td>
+<td>microcode ready</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>xai_ai_csr_write(CFG0, ...)</code></td>
+<td><code>0x0100_0401</code></td>
+<td>mode 1, vector_len 4 (bits 23:8), input_sel 1 = CPU (bits 25:24)</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>xai_ai_csr_write(CTRL, ...)</code></td>
+<td><code>0x7</code></td>
+<td>start (bit 2)</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>tb_xai_push_cpu_operand</code> × 4</td>
+<td>the four words above</td>
+<td><code>STREAM_DATA</code> via the core AXI master</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>xai_ai_wait_done()</code></td>
+<td>STATUS bit 1</td>
+<td>fatal on timeout, prints busy/done/ucode/ovf</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>xai_ai_read_result64</code> + <code>tb_check_u64_fatal</code></td>
+<td>golden</td>
+<td><code>$fatal</code> on mismatch, prints <code>exp=</code> and <code>got=</code></td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>xai_ai_csr_write(CTRL, ...)</code></td>
+<td><code>0x303</code></td>
+<td>clear done and overflow</td>
+</tr>
+</tbody>
+</table></div>
+<p>The IP-level original is <code>AXI_AI_Engine/testcases/tc_simple_cnn_golden.vh</code>, run on <code>tb_top.v</code> with the same 2 × 2 × 8 configuration. The SoC testcase is a port of it, not a rewrite.</p>
+<p><strong>Figure 2: One golden run, end to end.</strong></p>
+<figure class="diagram"><a href="fig/06_golden_self_check_for_ai_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/06_golden_self_check_for_ai_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>The clearest lesson came from comparing two tests that both "pass".</p>
+<p><code>tc_xai_vision_ai_e2e.svh</code> drives a camera frame through MIPI, ISP and the tensor packer into the AI engine, starts a run and waits for <code>done</code>. It then prints <code>RESULT_LO</code>, <code>RESULT_HI</code> and <code>SAMPLES</code> with <code>$display</code>. There is no compare. It proves the pipeline completes. It cannot tell a right answer from a wrong one.</p>
+<p><code>tc_xai_nn_simple_cnn.svh</code> uses four fixed words and a model, and fails hard on any mismatch. Any of these breaks it, while all of them still end in <code>done = 1</code>:
+- an operand pushed on the wrong AXI lane (see article 04), so the engine sees a different word or none;
+- a change to the round-robin order, which moves words to different cores and therefore different weights;
+- a readback that takes the wrong lane of <code>RESULT_LO</code>;
+- fewer pushed words than the programmed <code>vector_len</code>.</p>
+<p>The second lesson was about the model's scope. The golden hard-codes 8 MACs per core and the 0, 2, 1, 3 order. Both are true only with <code>XAI_AI_FAST_SIM</code>. The full-size default (8 × 8 × 2048) has a different dispatch order and a different MAC count, so the same expected value would be wrong there. A golden is a contract with one configuration; that configuration has to be written next to it.</p>
+<p>The SoC port is still softer than the IP test in two places. The IP test makes <code>SAMPLES != 4</code> fatal. The SoC test only fatals if <code>SAMPLES</code> reads exactly 4 and otherwise prints <code>[TB][INFO]</code>. It also prints a <code>[TB][WARN]</code> instead of failing if the overflow bit is set after a matching result. Both are noted here as open tightening work, not as passes.</p>
+<p><strong>Figure 3: Why done alone is not a check.</strong></p>
+<figure class="diagram"><a href="fig/06_golden_self_check_for_ai_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/06_golden_self_check_for_ai_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pass criterion</td>
+<td><code>done = 1</code></td>
+<td><code>tb_check_u64_fatal("AI RESULT golden", observed, expected)</code></td>
+</tr>
+<tr>
+<td>Reference</td>
+<td>None at SoC level</td>
+<td><code>tb_xai_model_cycle_sum</code> + <code>tb_xai_golden_accum_4words</code> in <code>tb_helpers.sv</code></td>
+</tr>
+<tr>
+<td>Dispatch order</td>
+<td>Implicit</td>
+<td>Written in the golden (0, 2, 1, 3) with a comment</td>
+</tr>
+<tr>
+<td>Operand path</td>
+<td>Force on <code>s_axis</code></td>
+<td><code>STREAM_DATA</code> through the core AXI master (force kept only behind <code>+XAI_S_AXIS_OPERAND</code>)</td>
+</tr>
+<tr>
+<td>Readback</td>
+<td>Raw 64-bit reads</td>
+<td><code>xai_ai_read_result64</code> with lane selection</td>
+</tr>
+<tr>
+<td>Config</td>
+<td>Assumed</td>
+<td>Golden valid for <code>XAI_AI_FAST_SIM</code> (2 × 2 × 8), set by <code>XAI_VISION=1</code></td>
+</tr>
+<tr>
+<td>Origin</td>
+<td>—</td>
+<td>Ported from IP <code>tc_simple_cnn_golden.vh</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: Two tiers, one model.</strong></p>
+<figure class="diagram"><a href="fig/06_golden_self_check_for_ai_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/06_golden_self_check_for_ai_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>From <code>SoC64/Archive/Simple_RISCV_System/ASIC_RTL</code> (MSYS2 MINGW64 on Windows):</p>
+<pre><code class="language-bash">make simulate-directed-only TESTCASE=TESTCASE_XAI_NN_SIMPLE_CNN XAI_VISION=1 SIM_PLUSARGS=&quot;+NO_VCD&quot;
+# with the MMIO trace, to confirm four STREAM_DATA writes landed
+make simulate-directed-only TESTCASE=TESTCASE_XAI_NN_SIMPLE_CNN XAI_VISION=1 SIM_PLUSARGS=&quot;+NO_VCD +VERBOSE_MMIO&quot;
+</code></pre>
+<ul>
+<li>[ ] Compute the expected value before writing the testcase, and write the arithmetic down (the table above takes five minutes).</li>
+<li>[ ] Choose operands so that a change in dispatch order changes the answer.</li>
+<li>[ ] Record the engine configuration the golden assumes, next to the golden.</li>
+<li>[ ] Keep "engine runs" tests and "engine is correct" tests separate, and name them so.</li>
+<li>[ ] On mismatch, print both values in hex.</li>
+<li>[ ] Make secondary checks (sample count, overflow) fatal once they are stable.</li>
+<li>[ ] Mirror the RTL formula in the model by reading the RTL, then review both together when either changes.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li><code>done</code> is a control signal. Correctness needs a data compare.</li>
+<li>A good golden vector is sensitive to the bug you fear most. Here, distinct bytes per word and per-core weights make the dispatch order visible in the total.</li>
+<li>Small configurations make goldens hand-checkable. 2 × 2 × 8 gives a number you can verify on paper.</li>
+<li>A golden is tied to a configuration. Put the configuration in the comment and in the build flag.</li>
+<li>Port the IP-level golden test to the SoC instead of writing a new one. The SoC version then tests the integration, not a fresh guess.</li>
+<li>An end-to-end test without a compare is a smoke test. Call it that.</li>
+<li>Soft checks (<code>[INFO]</code>, <code>[WARN]</code>) are debt. Track them until they become fatal.</li>
+</ol>
+<h2>CTA</h2>
+<p>Pick one fixed operand vector for your accelerator. Work out the expected result by hand. Make a mismatch fatal. Only then start tuning performance.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="05-verilator-debug-workflow.html"><small>← #5</small>From Waveforms to Root Cause: A Practical Verilator Debug Workflow</a><a class="next" href="07-directed-only-verification-mode.html"><small>#7 →</small>Directed-Only Mode, Testing the Bus Without the CPU</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

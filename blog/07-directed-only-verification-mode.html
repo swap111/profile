@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#7 Directed-Only Mode, Testing the Bus Without the CPU · SwapnaLoka Blog</title>
+<meta name="description" content="We needed to know whether a new AHB slot decoded correctly before anyone trusted the bootrom image on the RISC-V core. So we took the CPU off the bus and let the testbench become t…">
+<meta property="og:title" content="#7 Directed-Only Mode, Testing the Bus Without the CPU · SwapnaLoka Blog">
+<meta property="og:description" content="We needed to know whether a new AHB slot decoded correctly before anyone trusted the bootrom image on the RISC-V core. So we took the CPU off the bus and let the testbench become t…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/07-directed-only-verification-mode.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/07-directed-only-verification-mode.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #7</p>
+    <p class="post__series">Sweat To Register To Reality · #7</p>
+    <h1>Directed-Only Mode, Testing the Bus Without the CPU</h1>
+    <p class="post__meta">SoC Verification · Intermediate · 8 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="01-soc-bringup-directed-tests.html">01 SoC bring-up with directed tests</a> · <a href="08-mmio-vs-forced-signal-injection.html">08 MMIO vs forced signal injection</a> · 49 Directed-only quiesce of the core · 84 AXI-AHB slot matrix · <a href="22-rtl-vs-tb-vs-bridge-triage.html">22 RTL vs TB vs bridge triage</a> · Internal: , , </p>
+<h2>Hook</h2>
+<p>We needed to know whether a new AHB slot decoded correctly before anyone trusted the bootrom image on the RISC-V core.
+So we took the CPU off the bus and let the testbench become the CPU, on the same AXI master port the core uses.
+The interconnect, the AXI-to-AHB bridge and the peripheral never knew the difference. That was the point.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> Firmware variables (bootrom image, toolchain, core bugs) and slave-side <code>force</code> both hid interconnect and bridge bugs.</li>
+<li><strong>Root cause:</strong> Early stimulus forced peripheral nets such as <code>i_dut.gpio_awvalid</code>, which skipped address decode, the bridge and B-channel routing.</li>
+<li><strong>Fix:</strong> A <code>+DIRECTED_ONLY</code> plusarg that quiesces the core's AXI master, plus an <code>axi_lite_master_*</code> BFM that drives the real <code>core_*</code> port.</li>
+<li><strong>Second fix:</strong> The core kept running in the first tree, so the BFM re-forces address and data every cycle while it waits for B or R. The later CVA6 SoC holds the core in reset instead.</li>
+<li><strong>Result:</strong> Every <code>tc_*.svh</code> task runs through decode, bridge and slave. Batch regressions log each run as <code>..._DIRECTED_ONLY_&lt;NAME&gt;.log</code>.</li>
+</ul>
+<h2>Context</h2>
+<p>This mode was built in the first SoC64 integration tree (a simple RV64 core SoC, now archived) and carried forward into the CVA6-based SoC. In the archived tree the testbench <code>tb_asic_top.sv</code> has three ways to run:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Plusarg</th>
+<th>What drives the bus</th>
+<th>Pass/fail source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CPU only</td>
+<td><code>+CPU_ONLY</code> (+ <code>+CPU_ONLY_CYCLES=N</code>)</td>
+<td>Core running <code>bootrom.hex</code></td>
+<td>GPIO marker 0xA5 / 0x5A, AHB activity counters</td>
+</tr>
+<tr>
+<td>Directed only</td>
+<td><code>+DIRECTED_ONLY</code></td>
+<td>TB BFM on <code>core_*</code>, core master quiesced</td>
+<td><code>[TB][CHECK]</code> / <code>[TB][RESULT]</code> lines from <code>tc_*.svh</code></td>
+</tr>
+<tr>
+<td>Legacy default</td>
+<td>none</td>
+<td>TB BFM and a fetching core together</td>
+<td>Same checks, but the core competes for the bus</td>
+</tr>
+</tbody>
+</table></div>
+<p>The two named modes are mutually exclusive: the TB calls <code>$fatal(1, "[TB] CPU_ONLY and DIRECTED_ONLY cannot be enabled together")</code>. The project README is direct about the default: plain <code>make simulate</code> "runs the directed testcase suite while the core is also fetching". Use it only when you want combined stress.</p>
+<p><strong>Figure 1: Where directed-only stimulus enters the archived SoC.</strong></p>
+<figure class="diagram"><a href="fig/07_directed_only_verification_mode_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/07_directed_only_verification_mode_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<h3>1. Quiesce the core master</h3>
+<p>In the archived TB, directed-only mode forces the core's master outputs idle before the selected testcase runs:</p>
+<pre><code class="language-systemverilog">task automatic quiesce_core_master_axi();
+  begin
+    force i_dut.core_awvalid = 1'b0;
+    force i_dut.core_wvalid  = 1'b0;
+    force i_dut.core_arvalid = 1'b0;
+    force i_dut.core_awaddr  = '0;
+    force i_dut.core_wdata   = '0;
+    force i_dut.core_wstrb   = '0;
+    force i_dut.core_wlast   = 1'b0;
+    force i_dut.core_araddr  = '0;
+    $display(&quot;[TB] Core AXI master quiesced for DIRECTED_ONLY mode&quot;);
+    @(posedge clk);
+  end
+endtask
+</code></pre>
+<p>The sequence in the main <code>initial</code> block is: <code>quiesce_core_master_axi()</code>, then <code>run_selected_testcase()</code>, then <code>release_core_master_axi()</code>, then <code>tb_report_test_pass("directed")</code>.</p>
+<h3>2. The TB becomes the master</h3>
+<p><code>axi_lite_master_write</code> in <code>tb_helpers.sv</code> drives a single-beat write on the same <code>core_*</code> port. It raises AW and W together and holds them until the interconnect returns BVALID, with a 500-cycle guard:</p>
+<pre><code class="language-systemverilog">force i_dut.core_awvalid = 1'b1;
+force i_dut.core_wvalid  = 1'b1;
+guard = 0;
+while (!(i_dut.core_bvalid)) begin
+  force i_dut.core_awaddr  = addr_i;   // re-forced every cycle
+  force i_dut.core_wdata   = data_i;
+  force i_dut.core_wstrb   = strb_i;
+  force i_dut.core_wlast   = 1'b1;
+  @(posedge clk);
+  guard++;
+  if (guard &gt; 500) begin
+    axi_lite_master_release_write_forces();
+    $fatal(1, &quot;[TB] axi_lite_master_write B timeout ...&quot;);
+  end
+end
+</code></pre>
+<p>The read side does the same with <code>core_arvalid</code> and re-forces <code>core_araddr</code> until RVALID. Peripheral wrappers (<code>gpio_write</code>, <code>uart_write</code>, <code>clint_write</code>, <code>plic_write</code>, <code>lpddr5_behav_init</code>, the DMA helpers) all call this BFM with a system base address. The header of <code>tb_helpers.sv</code> states the rule: "they do NOT force i_dut.gpio_* or i_dut.uart_* slave ports."</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Element</th>
+<th>Value in the archived tree</th>
+<th>Why it matters</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>BFM burst shape</td>
+<td><code>awlen=0</code>, <code>awsize=3'b011</code>, <code>awburst=INCR</code>, <code>awid=0</code></td>
+<td>Single 64-bit beat, the same shape every time</td>
+</tr>
+<tr>
+<td>B/R wait guard</td>
+<td>500 cycles, then <code>$fatal</code></td>
+<td>A wedged slave fails loudly with the slave handshake state in the message</td>
+</tr>
+<tr>
+<td>Post-B settle</td>
+<td><code>repeat (2) @(posedge clk)</code></td>
+<td>Lets lite slaves such as the UART loopback settle</td>
+</tr>
+<tr>
+<td>Mode selection</td>
+<td><code>+DIRECTED_ONLY</code> at run time, <code>+define+TESTCASE_&lt;NAME&gt;</code> at compile time</td>
+<td>One testcase task is selected per build</td>
+</tr>
+</tbody>
+</table></div>
+<h3>3. Testcase selection</h3>
+<p>All <code>tc_*.svh</code> files are <code>include</code>d into <code>tb_asic_top.sv</code>. The <code>+define+$(TESTCASE)</code> flag (from <code>TESTCASE_DEFINE_FLAG</code> in <code>ASIC_RTL/Makefile</code>) picks which task <code>run_selected_testcase()</code> calls. With no define, the TB falls back to <code>TESTCASE_ALL</code>.</p>
+<p><strong>Figure 2: Directed-only run sequence in the archived TB.</strong></p>
+<figure class="diagram"><a href="fig/07_directed_only_verification_mode_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/07_directed_only_verification_mode_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>The first version quiesced only the valids and assumed that was enough. It was not, because in the archived tree the core is not held in reset during directed-only runs. It keeps executing, and its <code>always_comb</code> master outputs keep moving. <code>axi_lite_master_write</code> also releases its forces after each beat, so between and during transactions the TB and a live core could both influence the master port.</p>
+<p>The symptom showed up on the wide checks first. The DRAM slot-matrix writes are full 64-bit beats, and they could be corrupted while the BFM waited for B. The fix is documented in <code>docs/ARCHITECTURE.md</code>: with <code>+DIRECTED_ONLY</code>, the TB "quiesces master valids, parks addr/data between transactions, and re-forces address/data each cycle during B/R waits so the running core's always_comb master outputs do not corrupt wide writes".</p>
+<p>A second issue came from the interconnect. While the core is quiesced, <code>axi_interconnect</code> may not route <code>master_bready</code> to the slave that is completing. The RTL gained "orphan B completion": if slave <em>k</em> asserts BVALID and the B mux target is not <em>k</em>, <code>slave_k_bready</code> is still raised so the slave can finish.</p>
+<p>The CVA6 SoC took the cleaner route. <code>soc64_soc_testbench_top.sv</code> forces <code>core_hold_rst</code> before <code>rst_n</code> rises, so the core never issues a ROM fetch. The comment explains why: an id=0 ROM fetch "occupies UniqueIds=0 and wedges later TB GPIO/UART/CLINT beats". <code>ndmreset_n</code> stays high so the ROM, GPIO and crossbar stay alive, and the debug master and DMA master are parked too.</p>
+<p><strong>Figure 3: Why a quiesced-but-running core still corrupted wide writes.</strong></p>
+<figure class="diagram"><a href="fig/07_directed_only_verification_mode_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/07_directed_only_verification_mode_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Stimulus entry</td>
+<td><code>force</code> on peripheral nets (<code>i_dut.gpio_awvalid</code>, <code>i_dut.uart_wdata</code>)</td>
+<td><code>axi_lite_master_*</code> on <code>core_*</code> only</td>
+</tr>
+<tr>
+<td>Path covered</td>
+<td>Peripheral RTL</td>
+<td>Decode, interconnect, AXI-to-AHB bridge, slave, B/R routing</td>
+</tr>
+<tr>
+<td>Core during directed tests</td>
+<td>Fetching and competing</td>
+<td>Valids quiesced; addr/data parked and re-forced (archived); held in reset (CVA6 SoC)</td>
+</tr>
+<tr>
+<td>Testcase dependency on bootrom</td>
+<td>Implicit</td>
+<td>None; README says the image is "usually irrelevant to pass/fail" in directed-only runs</td>
+</tr>
+<tr>
+<td>Regression</td>
+<td>Manual per test</td>
+<td><code>directed-regress</code> loops over every non-xAI <code>tc_*.svh</code>; xAI tests via <code>xai-directed-regress</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: Directed regression flow in the archived tree.</strong></p>
+<figure class="diagram"><a href="fig/07_directed_only_verification_mode_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/07_directed_only_verification_mode_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<p>In the archived tree there are 31 <code>tc_*.svh</code> files. 13 of them are xAI tests, which leaves 18 in the default directed list.</p>
+<h2>Repro / Checklist</h2>
+<p>Commands from the archived tree (<code>SoC64/Archive/Simple_RISCV_System/ASIC_RTL</code>):</p>
+<pre><code class="language-bash">cd ASIC_RTL
+make simulate-directed-only SIMULATOR=VERILATOR TESTCASE=TESTCASE_AXI_AHB_SLOT_MATRIX
+make directed-regress SIMULATOR=VERILATOR
+make regress-summary-directed
+make simulate-directed-only TESTCASE=TESTCASE_XAI_VISION_CFG XAI_VISION=1
+</code></pre>
+<ul>
+<li>Confirm <code>[TB] DIRECTED_ONLY mode enabled</code> and <code>[TB] Core AXI master quiesced for DIRECTED_ONLY mode</code> in the log.</li>
+<li>Check that no testcase forces a peripheral port. <code>ASIC_Simulation/README.md</code> states that none remain.</li>
+<li>In waves, probe <code>i_dut.core_awvalid</code>, <code>core_wvalid</code>, <code>core_awaddr</code> and the interconnect <code>slaveN_*</code> nets, not only <code>gpio_*</code> or <code>uart_*</code>.</li>
+<li>Run <code>TESTCASE_AXI_AHB_SLOT_MATRIX</code> before you integrate any new AHB slot.</li>
+<li>If a CSR passes in directed mode and fails from CPU firmware, both runs shared the decode and bridge path. Look at what differs: the firmware, or the CPU's access shape. The BFM always sends 64-bit beats with explicit strobes, while a CPU <code>sw</code> or <code>sb</code> sends narrower strobes.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>Inject at the master, never at the slave. A master-side BFM tests decode, bridge and response routing at no extra cost.</li>
+<li>"Quiesced" has to mean the master port cannot change. Forcing valids low is not enough while the core keeps running. Either park and re-force addr/data, or hold the core in reset.</li>
+<li>Hold the core before reset deasserts. On the CVA6 crossbar, a single early ROM fetch with <code>UniqueIds=0</code> was enough to wedge later TB beats.</li>
+<li>Give every BFM wait a guard, and make the <code>$fatal</code> message print the slave handshake state. A timeout that names <code>gpio_aw</code>, <code>gpio_w</code> and <code>gpio_bvalid</code> saves a waveform session.</li>
+<li>Make the mode explicit and exclusive. A <code>$fatal</code> on <code>+CPU_ONLY</code> plus <code>+DIRECTED_ONLY</code> stops a confusing hybrid run before it starts.</li>
+<li>Directed-only mode deliberately ignores CPU behaviour so that it can tell you the truth about interconnect behaviour. Treat its result as evidence about the bus, not about firmware.</li>
+</ol>
+<h2>CTA</h2>
+<p>Before you write firmware for a new peripheral, write a 20-line <code>tc_*.svh</code> task that drives it through the core master port. If that fails, the firmware would have failed too, and been much harder to debug.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="06-golden-self-check-for-ai.html"><small>← #6</small>Golden Self-Check for AI Blocks: When the Accelerator Must Prove Its Math</a><a class="next" href="08-mmio-vs-forced-signal-injection.html"><small>#8 →</small>MMIO vs Forced Signal Injection, Why Realistic Paths Matter</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

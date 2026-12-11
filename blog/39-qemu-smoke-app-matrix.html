@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#39 QEMU Smoke-App Matrix One Makefile Per Peripheral · SwapnaLoka Blog</title>
+<meta name="description" content="Our QEMU bring-up is 22 small bare-metal apps, each with its own Makefile and the same two commands: make, make run. When one breaks, it breaks alone. That is the point of a ma…">
+<meta property="og:title" content="#39 QEMU Smoke-App Matrix One Makefile Per Peripheral · SwapnaLoka Blog">
+<meta property="og:description" content="Our QEMU bring-up is 22 small bare-metal apps, each with its own Makefile and the same two commands: make, make run. When one breaks, it breaks alone. That is the point of a ma…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/39-qemu-smoke-app-matrix.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/39-qemu-smoke-app-matrix.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #39</p>
+    <p class="post__series">Sweat To Register To Reality · #39</p>
+    <h1>QEMU Smoke-App Matrix One Makefile Per Peripheral</h1>
+    <p class="post__meta">Software Emulation / Test Strategy · Intermediate · 9 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="31-resnet50-rvv-qemu-smoke.html">31 ResNet50 RVV smoke</a> · <a href="32-qemu-peripheral-island.html">32 QEMU peripheral island</a> · <a href="33-rvv-mac-smoke-golden.html">33 RVV MAC smoke</a> · <a href="35-dms-classifier-smoke.html">35 DMS classifier smoke</a> · <a href="36-custom-myuart-qemu.html">36 Custom MyUART</a> · <a href="37-mmio-smoke-uart-clint-plic.html">37 MMIO smoke</a> · <a href="38-qemu-spi-flash-slave.html">38 SPI flash slave</a> · 115 QEMU LPDDR CSR smoke · <a href="17-regression-summary-signal-to-noise.html">17 Regression summary signal to noise</a></p>
+<h2>Hook</h2>
+<p>Our QEMU bring-up is 22 small bare-metal apps, each with its own Makefile and the same two commands: <code>make</code>, <code>make run</code>.
+When one breaks, it breaks alone. That is the point of a matrix. The cost is that 22 independent apps drift independently, and a matrix nobody runs as a whole hides that drift as well as a monolith hides bugs.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> one bare-metal "test everything" image fails as a whole and tells you little about which peripheral or kernel is wrong.</li>
+<li><strong>Approach:</strong> one directory per peripheral, kernel or model under <code>SoC64/QEMU/soc64_baremetal/</code>, a shared log convention (<code>step=N</code>, <code>TEST_PASS/FAIL</code>, <code>summary</code>, <code>OVERALL</code>), and a documented run order.</li>
+<li><strong>Reality check:</strong> 14 apps print an <code>OVERALL</code> line; 2 are interactive; 2 default to <code>OVERALL FAIL</code> on purpose. There is no shared <code>riscv_arch.mk</code> and no shared linker fragment: 22 linker scripts, 12 distinct by content.</li>
+<li><strong>Result:</strong> fault isolation works. Three custom-peripheral apps cannot pass on the vendored QEMU tree today, and no CI job runs the matrix yet.</li>
+</ul>
+<h2>Context</h2>
+<p>The catalog README names the run order: console first, then platform MMIO, then RVV math, then models, then custom peripherals. Every automated app ends with <code>OVERALL PASS</code> or <code>OVERALL FAIL</code>.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Tier</th>
+<th>Apps</th>
+<th>Default verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Console</td>
+<td><code>uart_0</code></td>
+<td>interactive</td>
+</tr>
+<tr>
+<td>Platform</td>
+<td><code>mmio_smoke</code></td>
+<td>PASS (GPIO step skipped)</td>
+</tr>
+<tr>
+<td>Vector math</td>
+<td><code>rvv_mac_smoke</code></td>
+<td>PASS</td>
+</tr>
+<tr>
+<td>Models</td>
+<td><code>resnet50_smoke</code>, <code>tflite_classify_smoke</code>, <code>llama2_smoke</code>, <code>dms_smoke</code>, <code>face_embed_smoke</code></td>
+<td>resnet50 FAIL (intentional), tflite FAIL unless exported with <code>--no-fail-case</code>, others PASS</td>
+</tr>
+<tr>
+<td>Custom peripherals</td>
+<td><code>soc64_uart</code>, <code>ahb_uart_smoke</code>, <code>spi_smoke</code>, <code>i2c_smoke</code>, <code>lpddr_csr_smoke</code>, <code>dma_smoke</code>, <code>vision_smoke</code>, <code>cnn_accel_smoke</code></td>
+<td><code>soc64_uart</code> interactive, others PASS</td>
+</tr>
+<tr>
+<td>Not in the catalog</td>
+<td><code>soc64_gpio</code>, <code>soc64_spi</code>, <code>fall_detection_soc64_qemu</code>, <code>soc64_alexa_ww_qemu_migrated</code>, <code>soc64_dms_qemu_migrated</code>, <code>soc64_amb_microcode_test_qemu</code></td>
+<td>per app</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 1: The bring-up ladder.</strong></p>
+<figure class="diagram"><a href="fig/39_qemu_smoke_app_matrix_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/39_qemu_smoke_app_matrix_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p>Each app is self-contained: <code>startup.S</code>, a linker script, <code>main.c</code> and a Makefile with overridable defaults.</p>
+<pre><code class="language-make"># typical app Makefile (resnet50_smoke)
+ISA ?= rv64gcv
+ABI ?= lp64d
+QEMU ?= ../../qemu/build/qemu-system-riscv64
+QEMU_MACHINE ?= virt
+QEMU_CPU ?= rv64,v=true,vlen=256,elen=64
+QEMU_MEM ?= 128M
+...
+run: $(TARGET).elf
+    $(QEMU) -machine $(QEMU_MACHINE) -cpu $(QEMU_CPU) -m $(QEMU_MEM) -nographic -bios none -kernel $(TARGET).elf
+</code></pre>
+<p>Peripheral apps take their bases from one header, <code>SoC64/QEMU/peripherals/include/soc64_virt_mmio_map.h</code> (<code>SOC64_VIRT_SPI0_BASE</code>, <code>SOC64_VIRT_DMA_BASE</code>, and so on). Known-answer models make stale registers obvious: the simple SPI returns <code>(tx ^ 0xA5) + 1</code>, and the I2C fake device at address <code>0x50</code> returns <code>0x5A000000 | tx</code>.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Convention</th>
+<th>Form</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Step line</td>
+<td><code>[APP] step=N ...</code></td>
+<td>locate the failing step</td>
+</tr>
+<tr>
+<td>Case verdict</td>
+<td><code>TEST_PASS</code> / <code>TEST_FAIL</code></td>
+<td>per-check result</td>
+</tr>
+<tr>
+<td>Summary</td>
+<td><code>summary pass=&lt;N&gt; fail=&lt;M&gt;</code></td>
+<td>counts</td>
+</tr>
+<tr>
+<td>Final</td>
+<td><code>OVERALL PASS</code> / <code>OVERALL FAIL</code></td>
+<td>one line for a script</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 2: One app's lifecycle.</strong></p>
+<figure class="diagram"><a href="fig/39_qemu_smoke_app_matrix_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/39_qemu_smoke_app_matrix_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>The first version of this post said every app includes a shared <code>riscv_arch.mk</code> and that a common <code>linker.ld</code> fragment was extracted after one bad script broke an app. Neither is in the repo. Each app carries its own linker script. By content hash there are 12 distinct scripts across 22 files; the largest family is 7 identical copies (six peripheral apps plus <code>tflite_classify_smoke</code>).</p>
+<p>That independence is what makes the matrix localise failures. It is also why drift goes unnoticed. Auditing the matrix against the vendored QEMU tree for this post:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>App</th>
+<th>Expects</th>
+<th>Vendored <code>virt.c</code></th>
+<th>Can it pass today?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dma_smoke</code></td>
+<td><code>soc64-dma</code> at <code>0x1000_0500</code></td>
+<td>DMA block is <code>#if 0</code>; GPIO owns <code>0x1000_0500</code></td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>ahb_uart_smoke</code></td>
+<td><code>soc64-ahb-uart</code> at <code>0x1000_0900</code>, loopback</td>
+<td>model not in the tree</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>spi_smoke</code></td>
+<td><code>soc64-spi</code> at <code>0x1000_0300</code> (CTRL, STATUS, CLKDIV, TXDATA <code>0x0C</code>, RXDATA <code>0x10</code>)</td>
+<td><code>0x1000_0300</code> is the SSI master (TXDATA <code>0x08</code>, CS <code>0x10</code>); <code>soc64-spi</code> maps at <code>0x0</code></td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>vision_smoke</code></td>
+<td>one of four image modes</td>
+<td>mode is a compile-time constant in <code>soc64_vision.c</code></td>
+<td>one mode per QEMU build</td>
+</tr>
+<tr>
+<td><code>llama2_smoke</code></td>
+<td><code>QEMU ?= /usr/bin/qemu-system-riscv64</code></td>
+<td>system QEMU, not the vendored build</td>
+<td>only if the system QEMU has the LLM GEMM model</td>
+</tr>
+</tbody>
+</table></div>
+<p>Two more inconsistencies: the README's bring-up order lists <code>rvv_mac_smoke</code> twice, and several per-app READMEs still give <code>SoC64/QEMU/apps/&lt;name&gt;</code> paths that no longer exist.</p>
+<p><strong>Figure 3: The same matrix, two QEMU builds.</strong></p>
+<figure class="diagram"><a href="fig/39_qemu_smoke_app_matrix_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/39_qemu_smoke_app_matrix_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Original post</th>
+<th>Repo today</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>App count</td>
+<td>"thirteen apps"</td>
+<td>22 directories; 16 in the catalog table, 17 entries in the run order (one duplicate)</td>
+</tr>
+<tr>
+<td>Location</td>
+<td><code>SoC64/QEMU/apps/&lt;name&gt;/</code></td>
+<td><code>SoC64/QEMU/soc64_baremetal/&lt;name&gt;/</code></td>
+</tr>
+<tr>
+<td>Shared build include</td>
+<td><code>riscv_arch.mk</code></td>
+<td>none; each Makefile is standalone</td>
+</tr>
+<tr>
+<td>Shared linker fragment</td>
+<td>"extracted"</td>
+<td>none; 12 distinct linker scripts</td>
+</tr>
+<tr>
+<td>QEMU binary</td>
+<td>"pinned"</td>
+<td><code>../../qemu/build/qemu-system-riscv64</code> in most apps; <code>/usr/bin/...</code> in <code>llama2_smoke</code>; hard-coded with <code>-cpu rv64</code> in <code>soc64_spi</code> and <code>soc64_gpio</code></td>
+</tr>
+<tr>
+<td>CI</td>
+<td>implied</td>
+<td><code>OPEN_TASKS.md</code>: "Add CI job for bare-metal smoke apps" still open</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: Turning the folder into a matrix job.</strong></p>
+<figure class="diagram"><a href="fig/39_qemu_smoke_app_matrix_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/39_qemu_smoke_app_matrix_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<p>The expected verdict per app matters: <code>resnet50_smoke</code> and default <code>tflite_classify_smoke</code> pass the matrix only when they print <code>OVERALL FAIL</code>.</p>
+<h2>Repro / Checklist</h2>
+<p>From <code>SoC64/QEMU/soc64_baremetal</code>:</p>
+<pre><code class="language-bash"># Which apps can be scored automatically
+grep -l &quot;OVERALL&quot; */*.c
+
+# Run one app
+cd mmio_smoke &amp;&amp; make clean &amp;&amp; make &amp;&amp; make run
+
+# Override the vector length for any RVV app
+cd ../rvv_mac_smoke &amp;&amp; make run QEMU_CPU=&quot;rv64,v=true,vlen=512,elen=64&quot;
+</code></pre>
+<p>Each <code>make run</code> parks the hart after the summary, so wrap it with a timeout when scripting.</p>
+<ul>
+<li>One app per peripheral, kernel or model. Never add a second feature to an existing smoke app.</li>
+<li>Every automated app prints exactly one <code>OVERALL</code> line.</li>
+<li>Keep an expected-verdict table next to the matrix. "PASS" is not always the right answer.</li>
+<li>Build the matrix against one named QEMU build and record its revision in the log.</li>
+<li>Factor out what must not drift (linker memory map, startup, QEMU path) or audit it on every change.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>A matrix localises failures. A monolith localises nothing.</li>
+<li>Independence has a cost: 22 Makefiles, 12 linker scripts and 3 QEMU invocations drift independently.</li>
+<li>A shared header for bases is necessary but not sufficient. The emulator build must match it.</li>
+<li>A matrix without an expected-verdict column will flag your intentional-negative tests as failures, or worse, teach people to ignore red.</li>
+<li>A folder of apps becomes a regression only when something runs all of them and writes one summary.</li>
+</ol>
+<h2>CTA</h2>
+<p>If you have a folder of smoke apps, write the expected verdict for each one in a table, then run them all against one emulator build. Count how many disagree with the table. That number is your drift, and it is usually not zero.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="38-qemu-spi-flash-slave.html"><small>← #38</small>SoC64 SPI Master and Flash Slave in QEMU</a><a class="next" href="40-genesys2-command-map.html"><small>#40 →</small>Genesys 2 Bring-Up Command Map</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

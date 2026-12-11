@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#26 Observability CSR Design: What to Expose Before You Need It · SwapnaLoka Blog</title>
+<meta name="description" content="Our behavioural AI engine reports its own capability in a register called HW_CAP. At the default size of 131,072 MACs and 500 MHz, the RTL&#x27;s arithmetic puts 0 in the MAC-count …">
+<meta property="og:title" content="#26 Observability CSR Design: What to Expose Before You Need It · SwapnaLoka Blog">
+<meta property="og:description" content="Our behavioural AI engine reports its own capability in a register called HW_CAP. At the default size of 131,072 MACs and 500 MHz, the RTL&#x27;s arithmetic puts 0 in the MAC-count …">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/26-observability-csr-design.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/26-observability-csr-design.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #26</p>
+    <p class="post__series">Sweat To Register To Reality · #26</p>
+    <h1>Observability CSR Design: What to Expose Before You Need It</h1>
+    <p class="post__meta">CSR Architecture / Debuggability · Advanced · 10 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="09-irq-done-sticky-done-debug.html">09 IRQ done vs sticky done</a> · <a href="10-ucode-loaded-vs-real-ucode.html">10 ucode_loaded vs real ucode</a> · <a href="18-status-register-truthiness.html">18 Status register truthiness</a> · <a href="25-deferred-work-open-tasks-discipline.html">25 Deferred work discipline</a> · 104 Vision pipeline CSR map</p>
+<h2>Hook</h2>
+<p>Our behavioural AI engine reports its own capability in a register called HW_CAP. At the default size of 131,072 MACs and 500 MHz, the RTL's arithmetic puts <strong>0</strong> in the MAC-count field and <strong>244</strong> in the clock field.
+Nothing is broken. The fields are 8 bits wide and the values are taken modulo 256. An observability register that cannot hold the value it observes is worse than no register, because it looks like an answer.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> when an AI run times out, the debugger has four STATUS bits, a sample counter and a capability word. The questions people actually ask (where did the microcode stop, which opcode, which fault) have no register.</li>
+<li><strong>Root cause:</strong> observability was added for bring-up convenience, not designed. Some fields truncate silently; some events (a start before ready) leave no trace.</li>
+<li><strong>Fix:</strong> a short list of design rules (read-only, no side effects on read, sticky on error, wide enough, every silent drop gets a sticky bit) and a deferred CSR list in <code>OPEN_TASKS.md</code>: <code>ucode_version</code>, <code>ucode_crc_ok</code>, <code>ucode_pc</code>, <code>last_opcode</code>, <code>err_code</code>.</li>
+<li><strong>Result:</strong> the later SoC64 AI core in the same family applied these rules: sticky "start dropped" and "zero beats" bits, a debug read port for weight and operand memories, and status registers documented as "live, not latched".</li>
+</ul>
+<h2>Context</h2>
+<p>The xAI behavioural AI engine sits at <code>0xA000_6000</code> (AHB slot 6) of the archived SoC64-M SoC. Its register map is <code>SoC64/IP/xAI_VISION_Behavioural/AXI_AI_Engine/rtl/ai_engine_reg_map.v</code>. All reads are combinational and side-effect free; undecoded offsets return <code>0xDEAD_BEEF</code>.</p>
+<p><strong>Figure 1: What the engine exposes today.</strong></p>
+<figure class="diagram"><a href="fig/26_observability_csr_design_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/26_observability_csr_design_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p>The observability registers as the RTL packs them:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Register</th>
+<th>Packing</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x00</code></td>
+<td>CTRL (read)</td>
+<td><code>{22'd0, overflow_sticky, done_sticky, 4'd0, irq_en, enable}</code></td>
+<td>stickies visible here too</td>
+</tr>
+<tr>
+<td><code>0x10</code></td>
+<td>STATUS</td>
+<td><code>{samples[23:0], 4'd0, ucode_loaded, overflow_sticky, done_sticky, busy}</code></td>
+<td>one read = state plus progress</td>
+</tr>
+<tr>
+<td><code>0x1C</code></td>
+<td>SAMPLES</td>
+<td><code>samples_consumed[31:0]</code></td>
+<td>full-width counter</td>
+</tr>
+<tr>
+<td><code>0x20</code></td>
+<td>HW_CAP</td>
+<td><code>{CORE_CLK_MHZ % 256, MAC_UNITS % 256, HW_TOPS_X10 % 65536}</code></td>
+<td>modulo packing</td>
+</tr>
+<tr>
+<td><code>0x34</code></td>
+<td>LAYER_STATUS</td>
+<td><code>{15'd0, layer_done, total_layers[7:0], current_layer[7:0]}</code></td>
+<td>added with the 25 May 2026 upgrade</td>
+</tr>
+<tr>
+<td>other</td>
+<td>undecoded</td>
+<td><code>0xDEAD_BEEF</code></td>
+<td>a deliberate "you missed the map" marker</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>HW_TOPS_X10 = (MAC_UNITS * 2 * CORE_CLK_MHZ * 10) / 1000000</code>, computed as an integer localparam.</p>
+<p>On a wait timeout the TB prints the state it has:</p>
+<pre><code class="language-systemverilog">$display(&quot;[TB] AI STATUS on done timeout: busy=%0d done=%0d ucode=%0d ovf=%0d irq_seen=%0d&quot;,
+         st[0], st[1], st[3], st[2], saw_irq);
+$fatal(1, &quot;[FAIL] AI run done timeout after %0d polls (irq_seen=%0d)&quot;, guard, saw_irq);
+</code></pre>
+<p><strong>Figure 2: A fault handler with today's registers (sketch).</strong></p>
+<figure class="diagram"><a href="fig/26_observability_csr_design_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/26_observability_csr_design_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<p>A firmware sketch using the real macros from <code>software/drivers/test_api_methods_common.h</code> (the SAMPLES and LAYER_STATUS offsets are from the register map; the driver header defines SAMPLES but not LAYER_STATUS):</p>
+<pre><code class="language-c">uint32_t st = mmio32_read(AHB_AON_BASE + AI_REG_STATUS);
+uint32_t n  = mmio32_read(AHB_AON_BASE + AI_REG_SAMPLES);
+uart_puts(&quot;AI fault st=0x&quot;); uart_puthex32(st);
+uart_puts(&quot; samples=0x&quot;);    uart_puthex32(n); uart_putc('\n');
+mmio32_write(AHB_AON_BASE + AI_REG_CTRL,
+             AI_CTRL_ENABLE | AI_CTRL_IRQ_EN | AI_CTRL_CLR_DONE | AI_CTRL_CLR_OVF);
+</code></pre>
+<h2>Failure / Debug Story</h2>
+<p><strong>A capability register that rounds to nothing.</strong> Work the HW_CAP formula for the two shapes this engine is built in:</p>
+<p><strong>Figure 3: HW_CAP for the IP default and the SoC fast-sim shape.</strong></p>
+<figure class="diagram"><a href="fig/26_observability_csr_design_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/26_observability_csr_design_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<p>The SoC tests only print HW_CAP (<code>tc_xai_ai_engine_csr</code> shows <code>AI HW_CAP = 0x...</code>; the firmware mirror prints it over UART). Nobody checks it against the parameters, so the truncation is invisible unless you do the arithmetic.</p>
+<p><strong>A counter you have but do not dump.</strong> <code>xai_ai_wait_done</code> prints four STATUS bits and <code>irq_seen</code>, but not SAMPLES, although STATUS already carries the low 24 bits of the count. The golden test shows what that costs. After a passing result compare it reads SAMPLES and, if it is not 4, prints <code>[TB][INFO] AI SAMPLES CSR=... (RESULT golden OK; count implied by model)</code>; if the overflow sticky is set it prints a <code>[TB][WARN]</code> and continues. Both branches are the test admitting that the registers and the result can disagree, without a register that says why.</p>
+<p><strong>Events that leave no trace.</strong> A start written before <code>ucode_loaded</code> is high is ignored by the microcontroller. A CTRL write without byte-lane-0 strobe changes nothing. Neither sets a bit.</p>
+<p><strong>What the later AI core did.</strong> The SoC64 AI core documented in <code>ai-engine/.../AI_ENGINE_DOCS/RTL/CSR_MAP.md</code> answers each of these:</p>
+<ul>
+<li>its DMA channel STATUS has a sticky <code>start_miss</code> ("a SOFTWARE start landed on a busy channel and was dropped") and a sticky <code>zero_beats</code> (a start found BEATS = 0 and did nothing), added on 2026-10-01 with the note "behaviour unchanged, only made visible";</li>
+<li>a <code>DBG_RD</code> register (<code>+0x1C20</code>) drives the weight and operand memory read ports while the sequencer is stopped, so their contents can be read back 16 bits at a time;</li>
+<li>undecoded debug-page offsets read 0 and ignore writes (since 2026-09-30; before that they aliased a real register);</li>
+<li>the array status registers are documented as "live, not latched — <code>soc_irq</code> is what latches".</li>
+</ul>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>xAI behavioural engine</th>
+<th>Later AI core, deferred list, or recommendation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Reads have no side effects</td>
+<td>yes (combinational read path)</td>
+<td>yes for CSRs; the output stream window is a FIFO pop, documented as such</td>
+</tr>
+<tr>
+<td>Every silent drop gets a sticky bit</td>
+<td>start-before-ready leaves no trace</td>
+<td><code>start_miss</code>, <code>zero_beats</code> sticky, W1C</td>
+</tr>
+<tr>
+<td>Fields wide enough for the value</td>
+<td>HW_CAP clk and MAC fields are 8-bit modulo</td>
+<td>recommendation: size fields from the largest parameter set</td>
+</tr>
+<tr>
+<td>Live vs latched documented</td>
+<td>in code only</td>
+<td>stated in the CSR map</td>
+</tr>
+<tr>
+<td>Microcode position and faults</td>
+<td>none</td>
+<td>deferred: <code>ucode_version</code>, <code>ucode_crc_ok</code>, <code>ucode_pc</code>, <code>last_opcode</code>, <code>err_code</code></td>
+</tr>
+<tr>
+<td>Memory contents readable for debug</td>
+<td>no</td>
+<td><code>DBG_RD</code> debug read port</td>
+</tr>
+<tr>
+<td>Timeout dump covers every observability CSR</td>
+<td>STATUS bits only</td>
+<td>recommendation: add SAMPLES and LAYER_STATUS</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: From four bits to a debug contract.</strong></p>
+<figure class="diagram"><a href="fig/26_observability_csr_design_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/26_observability_csr_design_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>From <code>ASIC_RTL/</code> of the archived tree (pass <code>XAI_PKG_ROOT</code>/<code>MIPI_CSI2_ROOT</code> explicitly after the archive move):</p>
+<pre><code class="language-bash">make simulate-directed-only XAI_VISION=1 TESTCASE=TESTCASE_XAI_AI_ENGINE_CSR SIM_PLUSARGS=&quot;+NO_VCD&quot;   # prints HW_CAP
+make simulate-directed-only XAI_VISION=1 TESTCASE=TESTCASE_XAI_NN_SIMPLE_CNN SIM_PLUSARGS=&quot;+NO_VCD&quot;   # SAMPLES INFO / overflow WARN branches
+grep -n &quot;HW_CAP\|DEAD_BEEF\|LAYER_STATUS&quot; ../../../IP/xAI_VISION_Behavioural/AXI_AI_Engine/rtl/ai_engine_reg_map.v
+</code></pre>
+<ul>
+<li>For each capability or counter field, compute the value at the largest parameter set. If it does not fit, widen it or saturate it, and say which.</li>
+<li>Every condition where hardware ignores a command should set a sticky, write-1-to-clear bit.</li>
+<li>Keep reads side-effect free. If a window pops on read, name it a FIFO and keep it away from debug dumps.</li>
+<li>Every wait-task timeout and every firmware fault path reads all observability CSRs, not just STATUS.</li>
+<li>Write down which registers are live and which latch, next to the register table.</li>
+<li>Bring the first timeout log to the architecture review; it is the best argument for a new CSR.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>Observability is cheapest before tapeout. Every register on this list costs a few flops now and a respin later.</li>
+<li>A field that truncates silently is a wrong answer with good formatting.</li>
+<li>Silent drops are the hardest bugs to see. A sticky "this was ignored" bit turns them into a single read.</li>
+<li>Read what you already have. SAMPLES existed; the timeout dump did not print it.</li>
+<li>Document live vs latched. It decides whether a snapshot means "now" or "since the last clear".</li>
+</ol>
+<h2>CTA</h2>
+<p>List your last three debug sessions on an accelerator. For each, write the register that would have cut the time in half. Put those names in the IP spec today, even if the implementation waits for the next phase.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="25-deferred-work-open-tasks-discipline.html"><small>← #25</small>Deferred Work Discipline: OPEN_TASKS as Single Source of Truth</a><a class="next" href="27-adding-stream-data-register-safely.html"><small>#27 →</small>Adding STREAM_DATA Register Safely: MMIO Operand Path</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

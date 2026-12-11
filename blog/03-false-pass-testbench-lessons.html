@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#3 Why PASS Was Not Really PASS: Lessons from False-Positive Testbenches · SwapnaLoka Blog</title>
+<meta name="description" content="Green text in a terminal is not proof. One of our commits is titled, word for word, &quot;Fix AXI/AHB MMIO zero write-readback and GPIO TB false passes.&quot; The testbench had been sampling…">
+<meta property="og:title" content="#3 Why PASS Was Not Really PASS: Lessons from False-Positive Testbenches · SwapnaLoka Blog">
+<meta property="og:description" content="Green text in a terminal is not proof. One of our commits is titled, word for word, &quot;Fix AXI/AHB MMIO zero write-readback and GPIO TB false passes.&quot; The testbench had been sampling…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/03-false-pass-testbench-lessons.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/03-false-pass-testbench-lessons.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #3</p>
+    <p class="post__series">Sweat To Register To Reality · #3</p>
+    <h1>Why PASS Was Not Really PASS: Lessons from False-Positive Testbenches</h1>
+    <p class="post__meta">Verification Methodology · Intermediate · 9 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="01-soc-bringup-directed-tests.html">01 Directed-test bring-up</a> · <a href="02-axi-ahb-lane-bug-debug.html">02 AXI-to-AHB lane bug</a> · <a href="17-regression-summary-signal-to-noise.html">17 Regression summary signal-to-noise</a> · <a href="18-status-register-truthiness.html">18 Status register truthiness</a> · 128 Regress log format contract · 70 GPIO walk pass marker</p>
+<h2>Hook</h2>
+<p>Green text in a terminal is not proof. One of our commits is titled, word for word, "Fix AXI/AHB MMIO zero write-readback and GPIO TB false passes."
+The testbench had been sampling store data at the wrong moment and comparing GPIO reads against a pin nobody was driving. It was green, and it was measuring the wrong thing.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> runs reported PASS (or at least not FAIL) while the data they claimed to check was never really compared.</li>
+<li><strong>Root causes:</strong> activity-based pass criteria in CPU-only mode, monitors that sampled <code>wdata</code> at AW time instead of on the W beat, GPIO readback compared against a floating <code>inout</code>, a generic directed pass emitted after any testcase that did not <code>$fatal</code>, and parser fallbacks that accepted any <code>[PASS]</code> substring.</li>
+<li><strong>Fix:</strong> fatal checks at every data boundary, W-beat and strobe-lane sampling, compare against the TB's own expectation (or the driven value, not the pad), and one structured result line. In the newer tree, a parser that accepts only <code>TEST PASS</code> / <code>TEST FAIL</code> or an explicit exit code.</li>
+<li><strong>Result:</strong> UNKNOWN is a failure. The summary's <code>OVERALL</code> is PASS only if there are zero FAIL and zero UNKNOWN rows and at least one PASS.</li>
+</ul>
+<h2>Context</h2>
+<p>In the SoC64 Simple RISC-V tree (now archived), <code>ASIC_Simulation/tb/tb_asic_top.sv</code> has three run modes, and each has its own pass rule:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>How it is selected</th>
+<th>What decides PASS</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Directed-only</td>
+<td><code>+DIRECTED_ONLY</code></td>
+<td>Testcase returns without <code>$fatal</code>. The TB then prints <code>[TB][RESULT] TEST PASS: directed</code></td>
+</tr>
+<tr>
+<td>CPU-only, slot tests</td>
+<td><code>+CPU_ONLY</code> with <code>TESTCASE_AHB_UART_GPIO_SLOTS</code> or <code>..._SLOT_MATRIX_GPIO/UART</code></td>
+<td>TB monitor activity flags, plus (after the fix) fatal byte checks on the W beat</td>
+</tr>
+<tr>
+<td>CPU-only, other tests</td>
+<td><code>+CPU_ONLY</code></td>
+<td>GPIO marker written by firmware: <code>0xA5</code> gives <code>[TB][RESULT] PASS</code>, <code>0x5A</code> gives <code>FAIL</code>, neither gives <code>UNKNOWN</code></td>
+</tr>
+<tr>
+<td>Legacy (neither)</td>
+<td>plain <code>make simulate</code></td>
+<td>Directed tasks while the core also fetches. A stress mode, not a verdict</td>
+</tr>
+</tbody>
+</table></div>
+<p>Downstream, the <code>ASIC_RTL/Makefile</code> regress loops grep each log for a per-test console line, and <code>scripts/regress_summary.py</code> writes <code>cpu_regress_summary.txt</code> / <code>directed_regress_summary.txt</code> with an <code>OVERALL:</code> line. A false pass can enter at any of these layers.</p>
+<p><strong>Figure 1: Where a verdict is made, layer by layer.</strong></p>
+<figure class="diagram"><a href="fig/03_false_pass_testbench_lessons_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/03_false_pass_testbench_lessons_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p><strong>Checkers.</strong> <code>tb_helpers.sv</code> has two families of checks. Both log <code>[TB][CHECK] &lt;name&gt;: expected=... actual=... PASS|FAIL</code>.</p>
+<pre><code class="language-systemverilog">// Log only, never stops the run; silent under +QUIET_CHECKS
+function automatic void tb_check_u32(input string check_name,
+                                     input logic [31:0] actual,
+                                     input logic [31:0] expected);
+// Log, then $fatal on mismatch (directed testcase standard)
+function automatic void tb_check_u8_fatal (string check_name, logic [7:0]  actual, logic [7:0]  expected);
+function automatic void tb_check_u32_fatal(string check_name, logic [31:0] actual, logic [31:0] expected);
+function automatic void tb_check_axi_ok   (string check_name, logic [1:0]  resp);   // expects 2'b00
+</code></pre>
+<p><strong>Result lines.</strong></p>
+<pre><code>[TB][RESULT] TEST PASS: &lt;name&gt;
+[TB][RESULT] TEST FAIL: &lt;name&gt;: &lt;reason&gt;
+[TB][RESULT] PASS (GPIO marker 0xA5)                         // CPU-only
+[TB][RESULT] UNKNOWN (no GPIO pass/fail marker 0xA5/0x5A)    // CPU-only
+</code></pre>
+<p><strong>Summary rule</strong> (both trees):</p>
+<pre><code class="language-python">overall = &quot;PASS&quot; if n_fail == 0 and n_unk == 0 and n_pass &gt; 0 else &quot;FAIL&quot;
+</code></pre>
+<p>So UNKNOWN does block the summary. The weak spot was earlier: the rules that decide whether a single log is PASS. Here is the archived tree's directed parser, in order:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Order</th>
+<th>Pattern</th>
+<th>Verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><code>[TB][RESULT] TEST PASS</code></td>
+<td>PASS</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>[TB][RESULT] TEST FAIL</code></td>
+<td>FAIL</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>$fatal</code> or <code>[FAIL]</code></td>
+<td>FAIL</td>
+</tr>
+<tr>
+<td>4</td>
+<td>simulator error</td>
+<td>FAIL</td>
+</tr>
+<tr>
+<td>5</td>
+<td>any <code>[PASS]</code> and no <code>[FAIL]</code></td>
+<td><strong>PASS ("n [PASS] message(s)")</strong></td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>$finish</code> without a marker</td>
+<td>UNKNOWN</td>
+</tr>
+</tbody>
+</table></div>
+<p>The archived CPU parser has similar fallbacks: <code>[PASS] in log</code> and <code>[SIM-LOG] Exit code: 0</code> both map to PASS.</p>
+<p><strong>Figure 2: Archived directed log parser: the fallback that lets a bare <code>[PASS]</code> through.</strong></p>
+<figure class="diagram"><a href="fig/03_false_pass_testbench_lessons_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/03_false_pass_testbench_lessons_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>These are the failure modes we actually hit, or found sitting in the code.</p>
+<p><strong>1. Payload sampled at AW time.</strong> The CPU-only monitor used to capture the GPIO and UART "written value" when <code>AWVALID &amp;&amp; AWREADY</code> fired, reading <code>core_wdata</code> at that moment. The fix commit (13 Jul 2026) moved this to the W handshake and added the comment "Do not treat AW-time wdata as authoritative — narrow SW @ +4 places bytes in upper lanes." The byte is now picked from the lowest set <code>wstrb</code> lane. That same monitor detects the firmware's <code>0xA5</code> / <code>0x5A</code> markers, so the verdict itself depended on this sampling.</p>
+<p><strong>2. Comparing against a floating pin.</strong> The GPIO IN readback check compared <code>rdata</code> with <code>gpio[7:0]</code>, the top-level <code>inout</code>. The fixed code prefers "last DATA write expect" and falls back to <code>gpio_drv</code> (the driven value exported from <code>asic_top</code>), with the note "not floating inout". For <code>TESTCASE_AXI_AHB_SLOT_MATRIX_GPIO</code>, a mismatch is now <code>$fatal</code>.</p>
+<p><strong>3. Activity is not correctness.</strong> For the slot tests, CPU-only PASS began as "the CPU touched UART and GPIO". It is now stricter: <code>cpu_ahb_uart_wr_count == 5</code>, <code>cpu_ahb_gpio_data_wr_count == 5</code>, and each written byte is checked with <code>tb_check_u8_fatal</code> against the expected pattern on the W beat. The readbacks themselves are still checked by firmware (<code>cpu_check_eq8</code> calls <code>test_fail()</code> and writes <code>0x5A</code>), not by the TB.</p>
+<p><strong>4. The generic directed pass.</strong> After <code>run_selected_testcase()</code> returns, the TB unconditionally calls <code>tb_report_test_pass("directed")</code>. That is only honest if every check inside is fatal. The non-fatal <code>tb_check_u32</code> / <code>tb_check_behaviour</code> print FAIL and keep going. The testcases we inspected pair them with an explicit <code>$fatal</code>, but nothing enforces that. One line in <code>tc_interrupt_routing.svh</code> is <code>tb_check_behaviour("Assert ext_interrupts[0] -&gt; PLIC pending", 1'b1)</code>: a log line that always says PASS, because its argument is a constant.</p>
+<p><strong>5. <code>+QUIET_CHECKS</code> is quieter than you think.</strong> It suppresses <code>[TB][CHECK]</code> lines by returning early from the non-fatal checkers. A failing non-fatal check therefore prints nothing at all. The fatal variants still stop the run, so quiet mode is only safe for fatal-style testcases.</p>
+<p><strong>Figure 3: How the GPIO marker check read the wrong data (before the fix).</strong></p>
+<figure class="diagram"><a href="fig/03_false_pass_testbench_lessons_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/03_false_pass_testbench_lessons_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Write sampling in monitor</td>
+<td><code>core_wdata</code> at AW handshake</td>
+<td>W handshake, byte from lowest set <code>wstrb</code> lane</td>
+</tr>
+<tr>
+<td>GPIO readback reference</td>
+<td><code>gpio[7:0]</code> pad (<code>inout</code>)</td>
+<td>Last DATA write expect, else <code>gpio_drv</code></td>
+</tr>
+<tr>
+<td>Slot-test CPU-only PASS</td>
+<td>Activity flags</td>
+<td>Activity + exact write counts (5/5) + fatal byte compare on W</td>
+</tr>
+<tr>
+<td>Directed checks</td>
+<td>Mixed <code>$display("[PASS]")</code></td>
+<td><code>tb_check_*_fatal</code> + <code>tb_check_axi_ok</code> at every beat</td>
+</tr>
+<tr>
+<td>Directed parser (archived tree)</td>
+<td>TEST PASS, else bare <code>[PASS]</code> count</td>
+<td>Unchanged in the archive. Risk documented here</td>
+</tr>
+<tr>
+<td>Directed parser (CVA6 tree, <code>soc/scripts/regress_summary.py</code>)</td>
+<td>(same lineage)</td>
+<td>TEST PASS / TEST FAIL, else non-zero sim exit, <code>[TB][CHECK] ... FAIL</code>, sim error or <code>[FAIL]</code>, else UNKNOWN. No bare-<code>[PASS]</code> path</td>
+</tr>
+<tr>
+<td>CPU parser (CVA6 tree)</td>
+<td><code>[PASS] in log</code>, sim exit 0 accepted (archived)</td>
+<td><code>[CPU-ONLY] EXIT_CODE</code>, TEST PASS/FAIL, UART markers, else UNKNOWN</td>
+</tr>
+<tr>
+<td>Summary</td>
+<td><code>OVERALL</code> needs 0 FAIL, 0 UNKNOWN, more than 0 PASS</td>
+<td>Same rule, kept</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: Strict verdict pipeline, as in the newer tree.</strong></p>
+<figure class="diagram"><a href="fig/03_false_pass_testbench_lessons_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/03_false_pass_testbench_lessons_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>From <code>SoC64/Archive/Simple_RISCV_System</code>:</p>
+<pre><code class="language-bash">make -C ASIC_RTL directed-regress            # ends with regress-summary-directed
+make -C ASIC_RTL regress-summary-directed    # re-parse existing logs only
+make -C ASIC_RTL cpu-regress                 # ends with regress-summary-cpu
+grep -n &quot;OVERALL&quot; ASIC_Simulation/artifacts/*_regress_summary.txt
+</code></pre>
+<ul>
+<li>[ ] Never ship on a bare <code>[PASS]</code> grep. Require <code>[TB][RESULT] TEST PASS</code> (directed) or an explicit firmware result (CPU).</li>
+<li>[ ] Open the summary and read the <strong>Reason</strong> column. "n [PASS] message(s)", "[PASS] in log" or "sim exit code 0" means the strict marker was missing.</li>
+<li>[ ] Every non-fatal <code>tb_check_*</code> must be followed by its own <code>$fatal</code>, or replaced with the <code>_fatal</code> variant.</li>
+<li>[ ] Search for checks whose condition is a constant (<code>1'b1</code>).</li>
+<li>[ ] Sample write payloads on the W beat, by strobe lane, never at AW.</li>
+<li>[ ] Compare readbacks against what the TB wrote or what the RTL drives, never against a pad that might float.</li>
+<li>[ ] Do not run fatal-free testcases with <code>+QUIET_CHECKS</code>.</li>
+<li>[ ] Add one negative run that must FAIL, for example a deliberately wrong expected value, to prove the checks are live.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li><strong>A testbench proves what it asserts, not what you hope happened.</strong> If the only assertion is "simulation ended", you have an expensive random number generator.</li>
+<li><strong>Sample where the data is.</strong> On AXI, the payload lives on the W beat, in the strobed lane. AW-time <code>wdata</code> is a coincidence.</li>
+<li><strong>Your reference must be driven.</strong> Comparing against a floating <code>inout</code> turns X/Z semantics into a coin toss.</li>
+<li><strong>A generic PASS needs universal fatals.</strong> If the TB prints PASS whenever a task returns, every check in that task must be able to stop the run.</li>
+<li><strong>Fallbacks are where false passes live.</strong> Each "if nothing else matched, accept <code>[PASS]</code>" rule is a door. The newer parser closes it, and the "Reason" column shows which door a pass came through.</li>
+<li><strong>Quiet mode must never hide failures.</strong> Silence non-fatal checks only if they cannot fail silently.</li>
+</ol>
+<h2>CTA</h2>
+<p>Open your latest passing log. Find the exact string your CI uses to declare success. Then find the data check that justifies it. If you cannot point to a fatal compare within the same test, you have a false-pass risk. What is the most convincing false green you have seen?</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="02-axi-ahb-lane-bug-debug.html"><small>← #2</small>AXI-to-AHB Bridge Debug: The `addr[2]` Lane Bug That Broke CSR Writes</a><a class="next" href="04-lane-aware-mmio-helpers.html"><small>#4 →</small>Lane-Aware MMIO Helpers: Surviving 64-Bit Buses and 32-Bit CSRs</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

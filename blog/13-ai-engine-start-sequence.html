@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#13 AI Engine Bring-Up: Why Start Sequence Matters · SwapnaLoka Blog</title>
+<meta name="description" content="Writing CTRL = 0x7 in one shot looks efficient: enable, IRQ enable and start, all in one store. On our behavioural AI engine, from a cold start, it does nothing at all. The start…">
+<meta property="og:title" content="#13 AI Engine Bring-Up: Why Start Sequence Matters · SwapnaLoka Blog">
+<meta property="og:description" content="Writing CTRL = 0x7 in one shot looks efficient: enable, IRQ enable and start, all in one store. On our behavioural AI engine, from a cold start, it does nothing at all. The start…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/13-ai-engine-start-sequence.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/13-ai-engine-start-sequence.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #13</p>
+    <p class="post__series">Sweat To Register To Reality · #13</p>
+    <h1>AI Engine Bring-Up: Why Start Sequence Matters</h1>
+    <p class="post__meta">AI Accelerator Bring-Up / Firmware Sequencing · Intermediate · 9 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="10-ucode-loaded-vs-real-ucode.html">10 Ucode loaded vs real ucode</a> · <a href="09-irq-done-sticky-done-debug.html">09 IRQ done vs sticky done</a> · <a href="06-golden-self-check-for-ai.html">06 Golden self-check for AI</a> · <a href="08-mmio-vs-forced-signal-injection.html">08 MMIO vs forced signal injection</a> · <a href="12-register-offset-change-management.html">12 Register offset change management</a> · <a href="21-csr-smoke-to-e2e-golden.html">21 CSR smoke to E2E golden</a></p>
+<h2>Hook</h2>
+<p>Writing <code>CTRL = 0x7</code> in one shot looks efficient: enable, IRQ enable and start, all in one store.
+On our behavioural AI engine, from a cold start, it does nothing at all. The start is refused because the engine is still "booting", and no error bit says so. You find out 50,000 polls later.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> the engine's CTRL register mixes level bits (enable, irq_en) with one-clock pulses (start, soft_reset, clear-done, clear-overflow). Collapsing the sequence into fewer writes drops pulses or reads stale state.</li>
+<li><strong>Root cause:</strong> start is ANDed with <code>ucode_loaded</code>, which needs enable plus about nine clocks. The run length is latched from CFG0 at start. Done is sticky until cleared.</li>
+<li><strong>Fix:</strong> one canonical order, used by the directed tests and the IP integration tasks: <code>CTRL = 0x3</code>, wait for STATUS bit 3, <code>CFG0</code>, <code>CTRL = 0x7</code>, push operands, wait for done, read RESULT, <code>CTRL = 0x0303</code> to clear.</li>
+<li><strong>Result:</strong> <code>tc_xai_nn_simple_cnn</code> and <code>tc_xai_ai_cpu_operand</code> use exactly this order and check RESULT against a golden model.</li>
+</ul>
+<h2>Context</h2>
+<p>The xAI AI engine is AHB slot 6 at <code>0xA000_6000</code> in SoC64, reached from the RISC-V core through the AXI-to-AHB bridge. Operands enter a 16-deep FIFO through a three-way mux selected by <code>CFG0[25:24]</code>: vision (<code>0</code>), CPU (<code>1</code>) or internal crossbar feedback (<code>2</code>). In CPU mode, each 32-bit write to <code>STREAM_DATA</code> (<code>+0x38</code>) lands in a one-entry hold register, which feeds the FIFO.</p>
+<p><strong>Figure 1: The control and data path a start sequence has to drive.</strong></p>
+<figure class="diagram"><a href="fig/13_ai_engine_start_sequence_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/13_ai_engine_start_sequence_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p>CTRL and CFG0, as decoded in <code>ai_engine_reg_map.v</code>:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Bits</th>
+<th>Kind</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CTRL.enable</td>
+<td><code>[0]</code></td>
+<td>level</td>
+<td>Rewritten on every CTRL write</td>
+</tr>
+<tr>
+<td>CTRL.irq_en</td>
+<td><code>[1]</code></td>
+<td>level</td>
+<td>Rewritten on every CTRL write</td>
+</tr>
+<tr>
+<td>CTRL.start</td>
+<td><code>[2]</code></td>
+<td>one-clock pulse</td>
+<td>Accepted only if <code>ucode_loaded</code> and not already running</td>
+</tr>
+<tr>
+<td>CTRL.soft_reset</td>
+<td><code>[3]</code></td>
+<td>one-clock pulse</td>
+<td>Clears FIFO, hold register and run state; does not clear the sticky bits</td>
+</tr>
+<tr>
+<td>CTRL.clr_done</td>
+<td><code>[8]</code></td>
+<td>one-clock pulse</td>
+<td>Clears STATUS done</td>
+</tr>
+<tr>
+<td>CTRL.clr_overflow</td>
+<td><code>[9]</code></td>
+<td>one-clock pulse</td>
+<td>Clears STATUS overflow</td>
+</tr>
+<tr>
+<td>CFG0.mode</td>
+<td><code>[7:0]</code></td>
+<td>level</td>
+<td></td>
+</tr>
+<tr>
+<td>CFG0.vector_len</td>
+<td><code>[23:8]</code></td>
+<td>level</td>
+<td>Latched into <code>words_target</code> at start; <code>0</code> is treated as <code>1</code></td>
+</tr>
+<tr>
+<td>CFG0.input_sel</td>
+<td><code>[25:24]</code></td>
+<td>level</td>
+<td><code>0</code> vision, <code>1</code> CPU, <code>2</code> feedback</td>
+</tr>
+<tr>
+<td>STATUS</td>
+<td><code>[0]</code> busy, <code>[1]</code> done, <code>[2]</code> overflow, <code>[3]</code> ucode_loaded</td>
+<td>read</td>
+<td>Done and overflow are sticky</td>
+</tr>
+</tbody>
+</table></div>
+<p>The canonical sequence, from <code>tc_xai_nn_simple_cnn.svh</code> in the CVA6-based tree:</p>
+<pre><code class="language-systemverilog">// Enable -&gt; ucode -&gt; start -&gt; stream operands (matches IP tc_simple_cnn_golden flow).
+xai_ai_csr_write(TB_XAI_AI_REG_CTRL, 32'h0000_0003);   // enable + irq_en
+xai_ai_wait_ucode_loaded();                            // STATUS[3]
+xai_ai_csr_write(TB_XAI_AI_REG_CFG0, 32'h0100_0401);   // input_sel=1 (CPU), vector_len=4, mode=1
+xai_ai_csr_write(TB_XAI_AI_REG_CTRL, 32'h0000_0007);   // + start
+repeat (10) @(posedge clk);
+tb_xai_push_cpu_operand(32'h0403_0201);                // STREAM_DATA, x4
+...
+xai_ai_wait_done();                                    // STATUS[1]
+xai_ai_read_result64(observed);
+tb_check_u64_fatal(&quot;AI RESULT golden&quot;, $unsigned(observed), $unsigned(expected));
+...
+xai_ai_csr_write(TB_XAI_AI_REG_CTRL, 32'h0000_0303);   // clear done + overflow, keep enable + irq_en
+</code></pre>
+<p>The IP-level integration tasks in <code>tb_integrated_tasks.vh</code> follow the same shape. <code>configure_ai_engine</code> writes <code>0x3</code> and then CFG0, <code>wait_ai_ucode</code> polls bit 3, <code>start_ai_and_wait_irq</code> writes <code>0x7</code>, and <code>clear_ai_status</code> writes <code>0x0303</code>.</p>
+<p><strong>Figure 2: The canonical start sequence, end to end.</strong></p>
+<figure class="diagram"><a href="fig/13_ai_engine_start_sequence_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/13_ai_engine_start_sequence_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>Each rule in the sequence exists because the RTL punishes breaking it in a specific, quiet way. I traced each one to the code. For a bring-up engineer, the failure signature is what matters:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Shortcut</th>
+<th>What the RTL does</th>
+<th>What you see</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CTRL = 0x7</code> from cold</td>
+<td>Enable and start register on the same clock. Start is ANDed with <code>ucode_loaded = 0</code> and dropped</td>
+<td>Done timeout. Dump shows <code>busy=0 done=0 ucode=1</code></td>
+</tr>
+<tr>
+<td>Skip clr_done before a re-run</td>
+<td>Done stays sticky from the last run</td>
+<td><code>wait_done</code> returns at once. RESULT is the previous or a partial run</td>
+</tr>
+<tr>
+<td>Program CFG0 after start</td>
+<td><code>words_target</code> was latched from the old <code>vector_len</code> at start</td>
+<td>Run ends after the wrong number of words</td>
+</tr>
+<tr>
+<td>Push more words than <code>vector_len</code></td>
+<td>Extras stay in the FIFO; only soft reset or reset empties it</td>
+<td>The next run consumes stale operands first, and its golden check fails</td>
+</tr>
+<tr>
+<td>Write STREAM_DATA again before the hold register drains</td>
+<td>A write that finds the hold register full is dropped, with no flag</td>
+<td>Fewer samples than expected, and a done timeout</td>
+</tr>
+<tr>
+<td>Clear stickies with <code>CTRL = 0x100</code></td>
+<td>Every CTRL write rewrites enable and irq_en from bits 0 and 1</td>
+<td>The clear also disables the engine, and <code>ucode_loaded</code> drops</td>
+</tr>
+<tr>
+<td>Rely on the done IRQ in the SoC</td>
+<td>IRQ pulses for one clock, and only if <code>irq_en</code> is set. In the archived SoC top it is not routed to the PLIC</td>
+<td>Poll STATUS bit 1; the "AI DONE ISR" is still an open item</td>
+</tr>
+</tbody>
+</table></div>
+<p>The earlier version of this article blamed a one-shot <code>0x7</code> for "overflow sticky with RESULT garbage". The RTL says otherwise. Overflow comes from the operand FIFO refusing a valid word: the selected source is valid while the engine is disabled or the FIFO is full. A refused start sets nothing. The "RESULT from a previous test" symptom is real, but its cause is a done bit that was never cleared, not a start issued too early.</p>
+<p>The rule people most often get wrong is the one that looks optional: <code>CTRL = 0x0303</code>, not <code>0x0300</code>. The clear bits are pulses, but enable and irq_en are levels, and every CTRL write rewrites them.</p>
+<p><strong>Figure 3: Diagnosing a stuck or wrong AI run from STATUS.</strong></p>
+<figure class="diagram"><a href="fig/13_ai_engine_start_sequence_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/13_ai_engine_start_sequence_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Enable and start</td>
+<td>Combined in one CTRL write by some helpers</td>
+<td>Separate writes, with a bit-3 poll in between</td>
+</tr>
+<tr>
+<td>Firmware helper <code>ai_start_and_wait()</code></td>
+<td>Writes enable, irq_en and start together</td>
+<td>Only called after <code>ai_wait_ucode()</code> (it is safe then, because enable is already set)</td>
+</tr>
+<tr>
+<td>CFG0</td>
+<td>Sometimes written after start</td>
+<td>Always written before the start write</td>
+</tr>
+<tr>
+<td>Clearing stickies</td>
+<td>Ad hoc</td>
+<td><code>0x0303</code>, which keeps enable and irq_en</td>
+</tr>
+<tr>
+<td>Operand count</td>
+<td>Implicit</td>
+<td>Number of pushes matches <code>vector_len</code>; SAMPLES checked against it</td>
+</tr>
+<tr>
+<td>Completion</td>
+<td>IRQ assumed</td>
+<td>Poll STATUS bit 1; IRQ to PLIC tracked in <code>OPEN_TASKS.md</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: The start sequence as an FSM the firmware must walk.</strong></p>
+<figure class="diagram"><a href="fig/13_ai_engine_start_sequence_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/13_ai_engine_start_sequence_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>From <code>SoC64/Advanced_RISCV_System/soc</code>:</p>
+<pre><code class="language-bash"># Canonical run with golden check (CPU operands through STREAM_DATA)
+make simulate-directed-only XAI_VISION=1 TESTCASE=TESTCASE_XAI_NN_SIMPLE_CNN
+
+# Same order with a different operand set
+make simulate-directed-only XAI_VISION=1 TESTCASE=TESTCASE_XAI_AI_CPU_OPERAND
+
+# Soft reset mid-flow, then recovery
+make simulate-directed-only XAI_VISION=1 TESTCASE=TESTCASE_XAI_AI_SOFT_RESET
+</code></pre>
+<ul>
+<li>[ ] <code>0x3</code>, poll bit 3, CFG0, <code>0x7</code>, in that order. No start bit in the first CTRL write.</li>
+<li>[ ] The number of <code>STREAM_DATA</code> writes equals <code>CFG0.vector_len</code>, with the hold register drained between writes (the TB waits 16 clocks).</li>
+<li>[ ] Clear with <code>0x0303</code> before every re-run. Never write CTRL with bit 0 low unless you mean to disable.</li>
+<li>[ ] On a timeout, read the dump line: <code>busy</code>, <code>done</code>, <code>ucode</code>, <code>ovf</code>, <code>irq_seen</code>.</li>
+<li>[ ] Check the CTRL write order in the testcase source, or on the waveform at the AHB slave. <code>+VERBOSE_MMIO</code> logs core-master MMIO helpers, but not <code>axi_lite_master_write</code>.</li>
+<li>[ ] Soft reset between runs if a previous run may have left operands in the FIFO.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li><strong>An accelerator's CTRL register is a protocol, not a variable.</strong> Level bits and pulse bits share one word, and every write rewrites the levels.</li>
+<li><strong>Refused commands should be loud.</strong> A start dropped during boot and a stream write dropped by a full hold register both look like silence. A sticky "rejected" bit would turn timeouts into one-line diagnoses.</li>
+<li><strong>Latch points define order.</strong> <code>vector_len</code> is captured at start, so CFG0 must come first. Find the latch point for every config field.</li>
+<li><strong>Sticky bits need an explicit owner.</strong> Whoever starts a run clears done first, with a value that keeps enable set.</li>
+<li><strong>Learn the failure signatures.</strong> <code>busy=0 done=0 ucode=1</code> means the start was refused. <code>done=1</code> at once means a stale done bit. Fewer samples than expected means operands were dropped.</li>
+<li><strong>Do not assume an IRQ is wired just because the IP has one.</strong> In the archived SoC it ends at a local wire. Polling is the contract until the ISR item closes.</li>
+</ol>
+<h2>CTA</h2>
+<p>Write your accelerator's start sequence as a numbered recipe next to the register map. For each step, add the RTL line that makes it necessary and the symptom you see if it is skipped. Reject any helper that collapses enable and start into one write.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="12-register-offset-change-management.html"><small>← #12</small>Register Offset Change Management: Keeping SW, TB, and Docs Aligned</a><a class="next" href="14-lessons-from-failed-sim-runs.html"><small>#14 →</small>Lessons from Failed Simulation Runs: Reading the Log Before the Waveform</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

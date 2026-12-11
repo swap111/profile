@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#21 CSR Smoke to E2E Golden: Layering xAI Validation · SwapnaLoka Blog</title>
+<meta name="description" content="Our integration notes for the xAI vision + AI engine contain one sentence that sums up layered validation: weight-loading tests via the CPU &quot;Requires P1 fix first since they use th…">
+<meta property="og:title" content="#21 CSR Smoke to E2E Golden: Layering xAI Validation · SwapnaLoka Blog">
+<meta property="og:description" content="Our integration notes for the xAI vision + AI engine contain one sentence that sums up layered validation: weight-loading tests via the CPU &quot;Requires P1 fix first since they use th…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/21-csr-smoke-to-e2e-golden.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/21-csr-smoke-to-e2e-golden.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #21</p>
+    <p class="post__series">Sweat To Register To Reality · #21</p>
+    <h1>CSR Smoke to E2E Golden: Layering xAI Validation</h1>
+    <p class="post__meta">Validation Strategy / AI Accelerator · Intermediate · 10 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="06-golden-self-check-for-ai.html">06 Golden self-check for AI</a> · <a href="13-ai-engine-start-sequence.html">13 AI engine start sequence</a> · <a href="16-ip-tb-to-soc-regression-bridge.html">16 IP TB to SoC regression</a> · <a href="19-verification-helper-task-design.html">19 Verification helper design</a> · 102 xAI vision-AI E2E testcase</p>
+<h2>Hook</h2>
+<p>Our integration notes for the xAI vision + AI engine contain one sentence that sums up layered validation: weight-loading tests via the CPU "Requires P1 fix first since they use the same CPU bus path".
+P1 was a CSR readback bug. Nothing above it could be trusted until the bottom layer was fixed.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> an end-to-end camera-to-AI test touches the MIPI model, the ISP, the operand bus, the AI engine, the AXI-to-AHB bridge and firmware at once. When it fails, it tells you almost nothing.</li>
+<li><strong>Root cause:</strong> the lowest layer (can the CPU write and read a CSR?) was broken on the CPU path, and every higher test depended on it.</li>
+<li><strong>Fix:</strong> 13 SoC directed tests arranged from CSR smoke to golden compute to E2E, each with a CPU firmware mirror where one exists, run bottom-up.</li>
+<li><strong>Result:</strong> two tests compare a 64-bit result to a golden model with <code>$fatal</code>. The pyramid also exposed its own weak spot: several lower-tier tests use non-fatal checks, and some expect a register layout the slot no longer has.</li>
+</ul>
+<h2>Context</h2>
+<p>The xAI package sits on AHB slots 5 (vision, <code>0xA000_5000</code>) and 6 (AI engine, <code>0xA000_6000</code>) of the archived SoC64-M SoC. The AI engine takes operands from one of three sources, selected by <code>CFG0[25:24]</code>: 0 = vision pipeline (<code>ai_opmem_*</code> bus), 1 = CPU (<code>REG_STREAM_DATA</code> at <code>+0x38</code>, or AXI-Stream in debug), 2 = internal crossbar feedback.</p>
+<p><strong>Figure 1: Which test drives which path.</strong></p>
+<figure class="diagram"><a href="fig/21_csr_smoke_to_e2e_golden_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/21_csr_smoke_to_e2e_golden_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p>The 13 testcases in <code>ASIC_Simulation/testcases/</code>, grouped by what they prove:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Tier</th>
+<th>Testcase</th>
+<th>What it does</th>
+<th>Check style</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0 CSR smoke</td>
+<td><code>tc_xai_ai_engine_csr</code></td>
+<td>CTRL=0x3, CFG0=0x8001, TARGET=0x4B0, readbacks, HW_CAP, input_sel 0/1/2, soft reset</td>
+<td>non-fatal</td>
+</tr>
+<tr>
+<td>0 CSR smoke</td>
+<td><code>tc_xai_vision_cfg</code></td>
+<td>FRAME_SIZE, BLACK_LEVEL, GAIN, CTRL readback on slot 5</td>
+<td>non-fatal</td>
+</tr>
+<tr>
+<td>1 Config</td>
+<td><code>tc_xai_aon_cfg</code>, <code>tc_xai_nn_fcn_cfg</code>, <code>tc_xai_nn_ann_cfg</code>, <code>tc_xai_nn_cnn_cfg</code></td>
+<td>"ai_aon" register defaults and width/mux settings</td>
+<td>non-fatal</td>
+</tr>
+<tr>
+<td>2 Plumbing</td>
+<td><code>tc_xai_mipi_ai_stream</code></td>
+<td>MIPI frame, <code>frame_done</code>, <code>ai_opmem</code> write count</td>
+<td>non-fatal</td>
+</tr>
+<tr>
+<td>2 Plumbing</td>
+<td><code>tc_xai_ai_mux_switch</code>, <code>tc_xai_ai_soft_reset</code></td>
+<td>mux select readback; run, reset, run again</td>
+<td>non-fatal</td>
+</tr>
+<tr>
+<td>3 Golden</td>
+<td><code>tc_xai_ai_cpu_operand</code>, <code>tc_xai_nn_simple_cnn</code></td>
+<td>4 CPU operands, RESULT vs golden model, SAMPLES = 4</td>
+<td><strong>fatal</strong></td>
+</tr>
+<tr>
+<td>4 Multi-source</td>
+<td><code>tc_xai_ai_xbar_feedback</code></td>
+<td>layer 1 via CPU, layer 2 via feedback</td>
+<td>non-fatal</td>
+</tr>
+<tr>
+<td>5 E2E</td>
+<td><code>tc_xai_vision_ai_e2e</code></td>
+<td>16x8 MIPI frame, vision IRQ, AI run, RESULT display</td>
+<td>non-fatal, result display only</td>
+</tr>
+</tbody>
+</table></div>
+<p>CPU firmware mirrors exist for 12 of them (<code>software/testcases/simple_core_cpu_tests/test_xai_*.c</code>); <code>xai_nn_simple_cnn</code> has none.</p>
+<p>The golden tier is the heart of it. From <code>tc_xai_nn_simple_cnn.svh</code>:</p>
+<pre><code class="language-systemverilog">expected = tb_xai_golden_accum_4words(
+    32'h0403_0201, 32'h0807_0605, 32'h0C0B_0A09, 32'h100F_0E0D, 8'd1);
+xai_ai_csr_write(TB_XAI_AI_REG_CTRL, 32'h0000_0003);   // enable + irq_en
+xai_ai_wait_ucode_loaded();
+xai_ai_csr_write(TB_XAI_AI_REG_CFG0, 32'h0100_0401);   // mode 1, len 4, sel 1 (CPU)
+xai_ai_csr_write(TB_XAI_AI_REG_CTRL, 32'h0000_0007);   // + start
+...
+xai_ai_wait_done();
+xai_ai_read_result64(observed);
+tb_check_u64_fatal(&quot;AI RESULT golden&quot;, $unsigned(observed), $unsigned(expected));
+</code></pre>
+<p>The golden model reproduces the hardware's round-robin dispatch for the 2 x 2 fast-sim array: word 0 to core 0, word 1 to core 2, word 2 to core 1, word 3 to core 3. It is shared with the IP-level testcase <code>AXI_AI_Engine/testcases/tc_simple_cnn_golden.vh</code>, so the IP and SoC tests agree on what "correct" means.</p>
+<p><strong>Figure 2: The golden-tier sequence.</strong></p>
+<figure class="diagram"><a href="fig/21_csr_smoke_to_e2e_golden_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/21_csr_smoke_to_e2e_golden_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p><code>SoC64/IP/xAI_VISION_Behavioural/docs/INTEGRATION.md</code> keeps the open items in order:</p>
+<ul>
+<li><strong>P1:</strong> the CPU version of the CSR smoke test read <code>0x00000000</code> for registers it had just written. The directed version passed. Suspected cause: the AXI-to-AHB bridge lane conversion. The fix (26 May 2026) was in the bridge and the AI slave's write strobe (article 15).</li>
+<li><strong>P2:</strong> CPU tests for weight loading "are not yet written. Requires P1 fix first since they use the same CPU bus path."</li>
+<li><strong>P3:</strong> a ResNet-50 end-to-end inference test is planned but not implemented.</li>
+</ul>
+<p>That ordering is the pyramid in practice: a broken tier 0 blocks tier 3, and tier 5 is not attempted until the layers below are stable.</p>
+<p>Reading the lower tiers again later showed two weaknesses:</p>
+<ol>
+<li><strong>Non-fatal checks in the base.</strong> Only the two golden tests can fail the run. Tier 0, the tier that exists to fail fast on bus bugs, uses <code>tb_check_u32</code>, which prints a FAIL line and lets the testcase report PASS (article 19).</li>
+<li><strong>A tier that tests a register map that moved.</strong> <code>tc_xai_aon_cfg</code> expects "AON REG1" at <code>0xA000_6000</code> with a default of <code>0x00DF_0000</code>, and the <code>tc_xai_nn_*_cfg</code> tests expect similar "ai_aon" fields. In the current <code>xai_vision_ahb_top</code>, slot 6 is the AI engine CSR map, and <code>+0x00</code> is CTRL with a reset value of 0. By the RTL, those expected values cannot match. Because the checks are non-fatal, the tests still end with PASS.</li>
+</ol>
+<p><strong>Figure 3: How a weak base hides a moved map.</strong></p>
+<figure class="diagram"><a href="fig/21_csr_smoke_to_e2e_golden_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/21_csr_smoke_to_e2e_golden_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Before</th>
+<th>Now / next</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Order of work</td>
+<td></td>
+<td>P1 (CSR on CPU path) fixed before P2 (weights via CPU) is written; P3 after both</td>
+</tr>
+<tr>
+<td>Golden compare</td>
+<td></td>
+<td><code>tb_check_u64_fatal</code> in the two tier-3 tests; tier 5 still display only</td>
+</tr>
+<tr>
+<td>Operand injection</td>
+<td>TB force on <code>s_axis_*</code></td>
+<td><code>REG_STREAM_DATA</code> through the core AXI master; force path only with <code>+XAI_S_AXIS_OPERAND</code></td>
+</tr>
+<tr>
+<td>Tier 0 and 1 checks</td>
+<td>non-fatal</td>
+<td>next: make them fatal, and update the "ai_aon" tests to the current map or retire them</td>
+</tr>
+<tr>
+<td>E2E result</td>
+<td>display only</td>
+<td>next: a fixed-pattern frame with a known RESULT</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: The pyramid with its gates.</strong></p>
+<figure class="diagram"><a href="fig/21_csr_smoke_to_e2e_golden_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/21_csr_smoke_to_e2e_golden_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>From <code>ASIC_RTL/</code> of the archived tree (pass <code>XAI_PKG_ROOT</code> and <code>MIPI_CSI2_ROOT</code> explicitly after the archive move):</p>
+<pre><code class="language-bash">make simulate-directed-only XAI_VISION=1 TESTCASE=TESTCASE_XAI_AI_ENGINE_CSR   SIM_PLUSARGS=&quot;+NO_VCD&quot;
+make simulate-directed-only XAI_VISION=1 TESTCASE=TESTCASE_XAI_NN_SIMPLE_CNN   SIM_PLUSARGS=&quot;+NO_VCD&quot;
+make simulate-directed-only XAI_VISION=1 TESTCASE=TESTCASE_XAI_VISION_AI_E2E   SIM_PLUSARGS=&quot;+NO_VCD&quot;
+make xai-directed-regress                     # all 13, then the summary
+</code></pre>
+<ul>
+<li>Run tiers bottom-up on a new branch; stop at the first failing tier.</li>
+<li>Tier 0 must be fast, have no engine start dependency, and use fatal checks.</li>
+<li>When a block's register map changes, grep every testcase for its old offsets and defaults.</li>
+<li>Every golden tier test needs a CPU firmware mirror, or a written reason why not.</li>
+<li>E2E needs deterministic input before it can gate anything; until then it is a demo, not a check.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>Layers let you debug one thing at a time. Our own issue list encoded the order: P1 before P2 before P3.</li>
+<li>The base tier must be the strictest. A non-fatal smoke test is a smoke detector with no battery.</li>
+<li>Tests outlive register maps. A test that still expects the old layout and still passes is the worst kind.</li>
+<li>Share the golden model between IP and SoC tests so "correct" has one definition.</li>
+<li>E2E buys demo confidence only when its input and output are fixed.</li>
+</ol>
+<h2>CTA</h2>
+<p>Draw your validation pyramid with one testcase name per tier. Then mark which tiers can actually fail a regression. If the bottom tier cannot, fix that before you add anything on top.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="20-fast-sim-parameterization-tradeoffs.html"><small>← #20</small>Fast Sim Parameterization: Trading Cycles for Confidence</a><a class="next" href="22-rtl-vs-tb-vs-bridge-triage.html"><small>#22 →</small>RTL vs Testbench vs Bridge: A Triage Framework</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

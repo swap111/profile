@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#28 What &quot;Integration-Ready IP&quot; Actually Means · SwapnaLoka Blog</title>
+<meta name="description" content="&quot;Works in our testbench&quot; is where IP handoff starts, not where it ends. Our xAI vision + AI engine package came with a two-page integration doc, a flat filelist and a fix log. That…">
+<meta property="og:title" content="#28 What &quot;Integration-Ready IP&quot; Actually Means · SwapnaLoka Blog">
+<meta property="og:description" content="&quot;Works in our testbench&quot; is where IP handoff starts, not where it ends. Our xAI vision + AI engine package came with a two-page integration doc, a flat filelist and a fix log. That…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/28-integration-ready-ip-definition.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/28-integration-ready-ip-definition.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #28</p>
+    <p class="post__series">Sweat To Register To Reality · #28</p>
+    <h1>What &quot;Integration-Ready IP&quot; Actually Means</h1>
+    <p class="post__meta">IP Integration / Handoff · Intermediate · 9 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="16-ip-tb-to-soc-regression-bridge.html">16 IP TB to SoC regression bridge</a> · <a href="12-register-offset-change-management.html">12 Register offset change management</a> · <a href="25-deferred-work-open-tasks-discipline.html">25 Deferred work and OPEN_TASKS</a> · <a href="27-adding-stream-data-register-safely.html">27 Adding STREAM_DATA safely</a> · 98 xAI vision AHB dual slave · 105 AI CSR readback P1</p>
+<h2>Hook</h2>
+<p>"Works in our testbench" is where IP handoff starts, not where it ends.
+Our xAI vision + AI engine package came with a two-page integration doc, a flat filelist and a fix log. That got it into the SoC in days. An audit five months later shows the same doc is now the thing that is out of date.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> behavioural IP that passed its own testbench did not compile or behave the same inside the SoC.</li>
+<li><strong>Root cause:</strong> nested filelists, renamed modules and ports, hierarchical TB paths, and a CPU bus path the IP testbench never exercised.</li>
+<li><strong>Fix:</strong> a one-file contract (<code>docs/INTEGRATION.md</code>) with memory map, mux table, IRQ list, a dated fix log and numbered open items, plus a flat RTL-only filelist and a one-switch SoC build (<code>XAI_VISION=1</code>).</li>
+<li><strong>Result:</strong> 13 SoC-level xAI directed tests run with one <code>make</code> target. The contract has drifted: it lists 9 AI registers when the RTL decodes 15, and its IRQ "to PLIC" arrows are not wired in the SoC top.</li>
+</ul>
+<h2>Context</h2>
+<p>The package is <code>SoC64/IP/xAI_VISION_Behavioural</code>: a vision pipeline (frame buffer, line buffer, ISP, tensor packer, egress FIFO) and a parametric AI engine, joined in <code>xai_vision_ahb_top</code>. It exposes two AHB-Lite slaves: vision CSRs on slot 5 (<code>0xA000_5000</code>, through an AHB to AXI-Lite bridge) and AI engine CSRs on slot 6 (<code>0xA000_6000</code>, native AHB). It drives <code>irq_vision_frame_done</code> and <code>irq_ai_done</code>.</p>
+<p>The consumer was the SoC64-M SoC (<code>asic_top.v</code>, simple RV64I core, archived 23 Sep 2026). With <code>XAI_VISION</code> unset, slots 5 and 6 stay default stubs.</p>
+<p><strong>Figure 1: What the integrator receives.</strong></p>
+<figure class="diagram"><a href="fig/28_integration_ready_ip_definition_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/28_integration_ready_ip_definition_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p>The contract is a list of things an integrator must be able to do without calling the IP owner.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Criterion</th>
+<th>What the package provides</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>Find the memory map</td>
+<td>Slot table plus per-register tables</td>
+<td><code>INTEGRATION.md</code> "SOC Memory Map"</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Compile with one list</td>
+<td><code>xai_vision_all.f</code>, 39 lines, no nested <code>-f</code></td>
+<td>the filelist header says "RTL-only for SOC-level integration"</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Enable with one switch</td>
+<td><code>XAI_VISION=1</code> adds <code>+define+ENABLE_XAI_VISION +define+XAI_VISION_COHESIVE +define+XAI_AI_FAST_SIM</code> and <code>-F .../xai_vision_all.f</code></td>
+<td><code>ASIC_RTL/Makefile</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td>Know the IRQs</td>
+<td><code>irq_vision_frame_done</code>, <code>irq_ai_done</code></td>
+<td>block diagram in <code>INTEGRATION.md</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td>Know the limits</td>
+<td>P1 CPU CSR readback, P2 weight-load test, P3 ResNet-50 E2E</td>
+<td>"Open Items"</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Run a SoC test</td>
+<td>13 <code>tc_xai_*</code> tests</td>
+<td><code>XAI_VISION_REGRESS_TESTS</code> in the Makefile</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Match software headers</td>
+<td><code>AI_REG_*</code> in <code>test_api_methods_common.h</code></td>
+<td>same offsets as the doc table</td>
+</tr>
+</tbody>
+</table></div>
+<p>The SoC side of the switch:</p>
+<pre><code class="language-make"># ASIC_RTL/Makefile
+XAI_VISION ?=
+ifneq ($(XAI_VISION),)
+  XAI_VISION_DEFINES = +define+ENABLE_XAI_VISION +define+XAI_VISION_COHESIVE +define+XAI_AI_FAST_SIM
+  XAI_VISION_FILELIST = -F $(XAI_PKG_ROOT)/sim/filelists/xai_vision_all.f
+...
+xai-directed-regress:
+    $(MAKE) directed-regress XAI_VISION=1 \
+      DIRECTED_REGRESS_TESTS=&quot;$(XAI_VISION_REGRESS_TESTS)&quot; SIM_PLUSARGS=&quot;+NO_VCD $(SIM_PLUSARGS)&quot;
+</code></pre>
+<p><strong>Figure 2: The handoff flow we use now.</strong></p>
+<figure class="diagram"><a href="fig/28_integration_ready_ip_definition_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/28_integration_ready_ip_definition_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>The first SoC build of the package did not work, and the integration doc's own fix log records why. Six files needed changes before anything ran:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Recorded fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ASIC_RTL/Makefile</code></td>
+<td><code>XAI_PKG_ROOT</code> pointed at the wrong package; filelist and BFM paths corrected</td>
+</tr>
+<tr>
+<td><code>ASIC_RTL/asic_top.v</code></td>
+<td>module renamed <code>xai_cohesive_ahb_top</code> to <code>xai_vision_ahb_top</code>; <code>clk/rst_n</code>, <code>vis_h*/ai_h*</code> and IRQ port names corrected</td>
+</tr>
+<tr>
+<td><code>tb_xai_vision_helpers.svh</code></td>
+<td>hierarchical references updated to real RTL names</td>
+</tr>
+<tr>
+<td><code>ahb_lite_ai_ctrl.v</code></td>
+<td>AHB read path made combinational; write sampling change recorded</td>
+</tr>
+<tr>
+<td><code>sim/filelists/xai_vision_all.f</code></td>
+<td>new flat RTL-only list, "no nested <code>-f</code> includes"</td>
+</tr>
+<tr>
+<td><code>test_api_methods_common.h</code></td>
+<td><code>mmio32_read/write</code> moved before first use</td>
+</tr>
+</tbody>
+</table></div>
+<p>The nested filelist was the slowest of these. The IP testbench resolved its lists relative to its own directory. From the SoC Makefile, the same lists resolved somewhere else. Flattening to one list with paths relative to the list file removed the problem.</p>
+<p>The bigger lesson came later. P1 says the CPU testcase reads back zero after writing CTRL and CFG0, while the IP testbench passes the same checks through a direct AHB BFM. The IP tests drive <code>hwdata</code> in the same cycle as <code>haddr</code>, which is not how a real AHB master behaves. A test that only uses a friendly BFM cannot certify the bus interface.</p>
+<p><strong>Figure 3: Why IP-TB green did not mean SoC green.</strong></p>
+<figure class="diagram"><a href="fig/28_integration_ready_ip_definition_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/28_integration_ready_ip_definition_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Aspect</th>
+<th>First drop</th>
+<th>After the fix log</th>
+<th>Audit today</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Filelist</td>
+<td>nested lists, TB-relative</td>
+<td>flat <code>xai_vision_all.f</code></td>
+<td>still flat, 39 lines</td>
+</tr>
+<tr>
+<td>Build switch</td>
+<td>manual defines</td>
+<td><code>XAI_VISION=1</code></td>
+<td>works; default <code>XAI_PKG_ROOT</code> breaks after the tree moved to <code>Archive/</code></td>
+</tr>
+<tr>
+<td>AI register table</td>
+<td>n/a</td>
+<td>9 rows, <code>0x00</code>–<code>0x20</code></td>
+<td>RTL decodes 15 (<code>0x24</code>–<code>0x38</code> missing from the table)</td>
+</tr>
+<tr>
+<td>Mux table, sel 1</td>
+<td>n/a</td>
+<td>"<code>s_axis_*</code> AXI-Stream port"</td>
+<td>SoC tests use <code>REG_STREAM_DATA</code> MMIO</td>
+</tr>
+<tr>
+<td>IRQs</td>
+<td>n/a</td>
+<td>"to PLIC" in the diagram</td>
+<td><code>xai_irq_ai_done</code> is declared in <code>asic_top.v</code> but not routed to a PLIC source; AI DONE ISR is a pending Phase 2 task</td>
+</tr>
+<tr>
+<td>Compatibility claim</td>
+<td>n/a</td>
+<td>"All 12 existing testcases continue to pass"</td>
+<td>the SoC regress list has 13 xAI tests</td>
+</tr>
+<tr>
+<td>Open items</td>
+<td>none</td>
+<td>P1, P2, P3 numbered</td>
+<td>P1 still open</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: Integration-ready as a scorecard.</strong></p>
+<figure class="diagram"><a href="fig/28_integration_ready_ip_definition_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/28_integration_ready_ip_definition_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>From <code>SoC64/Archive/Simple_RISCV_System/ASIC_RTL</code>:</p>
+<pre><code class="language-bash">make compile SIMULATOR=VERILATOR XAI_VISION=1 \
+  XAI_PKG_ROOT=&lt;repo&gt;/SoC64/IP/xAI_VISION_Behavioural \
+  MIPI_CSI2_ROOT=&lt;repo&gt;/SoC64/IP/MIPI_CSI-2/Behavioural_RTL
+make xai-directed-regress XAI_PKG_ROOT=&lt;repo&gt;/SoC64/IP/xAI_VISION_Behavioural \
+  MIPI_CSI2_ROOT=&lt;repo&gt;/SoC64/IP/MIPI_CSI-2/Behavioural_RTL
+</code></pre>
+<p>IP-level integration tests (PowerShell, from the package root):</p>
+<pre><code class="language-powershell">.\sim\integration\run_all_integrated.ps1
+</code></pre>
+<ul>
+<li>Reject a drop without a memory-map table, a mux or mode table, and an IRQ list with intended interrupt indices.</li>
+<li>Reject nested filelists. One list, paths relative to the list file, RTL only.</li>
+<li>Require at least one SoC-level <code>tc_*</code> per feature, driven by the real master, not only an IP BFM.</li>
+<li>Keep open items numbered (P1, P2...) in the same doc as the map.</li>
+<li>After every RTL register change, diff the register table against the decode <code>case</code> in RTL.</li>
+<li>Put the test count in the regress target, not in prose. "All 12 pass" goes stale; a Makefile list does not.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>Integration-ready is a set of files and commands, not an adjective.</li>
+<li>A flat filelist with file-relative paths is the cheapest handoff fix there is.</li>
+<li>A dated fix log in the integration doc turns "it didn't build" into a searchable history.</li>
+<li>An IP testbench that drives AHB data in the address phase cannot sign off the bus interface.</li>
+<li>Arrows to "PLIC" in a diagram are not wiring. List the PLIC source number, or say it is not wired yet.</li>
+<li>The contract doc needs an owner after the handoff, or it becomes the least accurate file in the repo.</li>
+</ol>
+<h2>CTA</h2>
+<p>Score your last IP handoff against the seven criteria above. Then do the step most teams skip: diff the doc's register table against the RTL decode today. The gap tells you how long the contract has been unowned.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="27-adding-stream-data-register-safely.html"><small>← #27</small>Adding STREAM_DATA Register Safely: MMIO Operand Path</a><a class="next" href="29-force-hook-to-real-path-migration.html"><small>#29 →</small>From Force Hooks to Real Paths: A Migration Story</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

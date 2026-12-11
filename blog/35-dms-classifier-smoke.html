@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#35 Driver Monitoring System Classifier Smoke on RVV · SwapnaLoka Blog</title>
+<meta name="description" content="Our driver-monitoring smoke test documents pass=6 fail=0 OVERALL PASS. Its sample log shows the scores as scores=.... When I worked the scores out by hand for this post, the …">
+<meta property="og:title" content="#35 Driver Monitoring System Classifier Smoke on RVV · SwapnaLoka Blog">
+<meta property="og:description" content="Our driver-monitoring smoke test documents pass=6 fail=0 OVERALL PASS. Its sample log shows the scores as scores=.... When I worked the scores out by hand for this post, the …">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/35-dms-classifier-smoke.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/35-dms-classifier-smoke.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #35</p>
+    <p class="post__series">Sweat To Register To Reality · #35</p>
+    <h1>Driver Monitoring System Classifier Smoke on RVV</h1>
+    <p class="post__meta">Software Emulation / ML Bring-up · Intermediate · 8 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="31-resnet50-rvv-qemu-smoke.html">31 ResNet50 RVV smoke</a> · <a href="33-rvv-mac-smoke-golden.html">33 RVV MAC smoke golden</a> · <a href="34-face-embed-qemu.html">34 Face embed on QEMU</a> · <a href="39-qemu-smoke-app-matrix.html">39 QEMU smoke-app matrix</a> · <a href="03-false-pass-testbench-lessons.html">03 False PASS lessons</a></p>
+<h2>Hook</h2>
+<p>Our driver-monitoring smoke test documents <code>pass=6 fail=0 OVERALL PASS</code>. Its sample log shows the scores as <code>scores=[...]</code>.
+When I worked the scores out by hand for this post, the drowsy frame came out CRITICAL by 30 points. Either the arithmetic is wrong or the documented verdict is. A smoke test whose expected log never contained numbers cannot tell you which.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> validate a driver-monitoring (DMS) classification flow on the RISC-V vector path before any camera, landmark model or NPU exists.</li>
+<li><strong>Approach:</strong> 8 named features per frame, a 4-class linear classifier (ALERT, DROWSY, DISTRACTED, CRITICAL), 6 frames, each with an expected class and an <code>expect_match</code> flag, so one frame tests the mismatch path.</li>
+<li><strong>Finding:</strong> by hand, frame 1 (expected DROWSY) scores DROWSY 446 and CRITICAL 476. That predicts CRITICAL, which would make the run <code>pass=5 fail=1 OVERALL FAIL</code>.</li>
+<li><strong>Result:</strong> the harness design is sound. The data needs a re-run with real scores captured, and either the frame or the weights adjusted so the drowsy case has margin.</li>
+</ul>
+<h2>Context</h2>
+<p>The app is <code>SoC64/QEMU/soc64_baremetal/dms_smoke/</code>. Like the other ML smokes it is bare-metal on QEMU <code>virt</code> (<code>rv64,v=true,vlen=256,elen=64</code>), static, and logs to UART0. The features are what a DMS front end would hand to a classifier after face and landmark processing.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Index</th>
+<th>Feature</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td><code>ear_left</code></td>
+<td>left eye aspect ratio (open eyes = high)</td>
+</tr>
+<tr>
+<td>1</td>
+<td><code>ear_right</code></td>
+<td>right eye aspect ratio</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>mar</code></td>
+<td>mouth aspect ratio (yawn = high)</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>yaw_abs</code></td>
+<td>absolute head yaw</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>phone_prob</code></td>
+<td>phone-use score</td>
+</tr>
+<tr>
+<td>5</td>
+<td><code>gaze_offroad</code></td>
+<td>gaze away from road</td>
+</tr>
+<tr>
+<td>6</td>
+<td><code>blink_rate</code></td>
+<td>blink rate</td>
+</tr>
+<tr>
+<td>7</td>
+<td><code>head_nod</code></td>
+<td>head nod</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 1: From features to verdict.</strong></p>
+<figure class="diagram"><a href="fig/35_dms_classifier_smoke_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/35_dms_classifier_smoke_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p>Each class score is an RVV dot product of the 8 features with that class's weights, plus a bias:</p>
+<pre><code class="language-c">// dms_smoke/model_static.c
+static const int g_weights[DMS_CLASS_COUNT * DMS_FEATURE_LEN] = {
+    /* ALERT */      3,  3, -2, -1, -3, -3, -1, -1,
+    /* DROWSY */    -3, -3,  3,  0, -1,  0,  3,  2,
+    /* DISTRACTED */-1, -1,  0,  3,  4,  4,  0,  0,
+    /* CRITICAL */  -2, -2,  3,  2,  3,  3,  2,  3
+};
+static const int g_bias[DMS_CLASS_COUNT] = {140, 60, 40, 20};
+</code></pre>
+<p>The harness checks an outcome, not only a class. <code>expect_match = 0</code> means "this frame is labelled wrong on purpose; PASS only if the prediction differs":</p>
+<pre><code class="language-c">// dms_smoke/main.c
+int matched = (r.predicted_class == tc-&gt;expected_class) ? 1 : 0;
+int this_test_pass = (matched == tc-&gt;expect_match) ? 1 : 0;
+</code></pre>
+<p>Scores worked by hand from <code>model_static.c</code> (not captured from a run):</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Frame</th>
+<th>Expected</th>
+<th>expect_match</th>
+<th>Scores [ALERT, DROWSY, DISTRACTED, CRITICAL]</th>
+<th>Argmax</th>
+<th>Margin</th>
+<th>Verdict by hand</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>ALERT</td>
+<td>1</td>
+<td>[549, -337, -74, -192]</td>
+<td>ALERT</td>
+<td>623</td>
+<td>PASS</td>
+</tr>
+<tr>
+<td>1</td>
+<td>DROWSY</td>
+<td>1</td>
+<td>[-21, 446, 53, 476]</td>
+<td>CRITICAL</td>
+<td>30</td>
+<td><strong>FAIL</strong></td>
+</tr>
+<tr>
+<td>2</td>
+<td>DISTRACTED</td>
+<td>1</td>
+<td>[-102, -278, 768, 500]</td>
+<td>DISTRACTED</td>
+<td>268</td>
+<td>PASS</td>
+</tr>
+<tr>
+<td>3</td>
+<td>CRITICAL</td>
+<td>1</td>
+<td>[-575, 506, 800, 1163]</td>
+<td>CRITICAL</td>
+<td>363</td>
+<td>PASS</td>
+</tr>
+<tr>
+<td>4</td>
+<td>ALERT</td>
+<td>0</td>
+<td>[-652, 568, 854, 1248]</td>
+<td>CRITICAL</td>
+<td>394</td>
+<td>PASS (mismatch expected)</td>
+</tr>
+<tr>
+<td>5</td>
+<td>ALERT</td>
+<td>1</td>
+<td>[416, -217, 8, -41]</td>
+<td>ALERT</td>
+<td>408</td>
+<td>PASS</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 2: The log line per frame.</strong></p>
+<figure class="diagram"><a href="fig/35_dms_classifier_smoke_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/35_dms_classifier_smoke_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>The first version of this post described a feature-scale bug: one frame storing mouth-open in milli-units and another in float. That story is not in the repo. All features are plain integers in one array, with the order documented in a comment at the top of <code>model_static.c</code>.</p>
+<p>The real issue is in plain sight. Frame 1 is the drowsy case: eyes nearly closed (20, 22), wide mouth (62), high blink rate (70) and head nod (58). Those are exactly the signals the CRITICAL row also rewards. Term by term, CRITICAL beats DROWSY on this frame in three places: it penalises closed eyes less (-2 per eye point against -3, worth +42), it rewards <code>gaze_offroad</code> (+30) and <code>yaw_abs</code> (+10). DROWSY wins back only 12 on the blink and nod pair. The dot products are 386 (DROWSY) and 456 (CRITICAL). DROWSY's larger bias (60 against 20) closes 40 of that 70-point gap, which leaves DROWSY at 446 and CRITICAL at 476.</p>
+<p>The README's expected log for this step reads:</p>
+<pre><code class="language-text">[DMS_SMOKE] step=2 frame=1 expected=DROWSY actual=DROWSY scores=[...] expected_outcome=MATCH observed_outcome=MATCH TEST_PASS
+</code></pre>
+<p>The <code>[...]</code> is the tell. The expected output was written, not captured. If a run confirms the hand arithmetic, the default verdict is <code>pass=5 fail=1 OVERALL FAIL</code>, and the catalog's "OVERALL PASS" is wrong. If a run shows PASS, then the kernel is not computing the dot product we think it is, which is worse. Either way, the next step is a run with the scores in the log, not another edit to the README.</p>
+<p><strong>Figure 3: Why frame 1 tips to CRITICAL.</strong></p>
+<figure class="diagram"><a href="fig/35_dms_classifier_smoke_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/35_dms_classifier_smoke_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Original post</th>
+<th>Repo today</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Feature set</td>
+<td>"ear aspect ratio, mouth open probability, phone score"</td>
+<td>8 named integer features, order documented in <code>model_static.c</code></td>
+</tr>
+<tr>
+<td>Scale bug story</td>
+<td>milli-units vs float</td>
+<td>not recorded; removed</td>
+</tr>
+<tr>
+<td>Mismatch path</td>
+<td>"MATCH/MISMATCH labels"</td>
+<td><code>expect_match</code> flag; frame 4 is labelled ALERT and must predict something else</td>
+</tr>
+<tr>
+<td>Documented verdict</td>
+<td>not stated</td>
+<td>README and catalog say <code>pass=6 fail=0 OVERALL PASS</code></td>
+</tr>
+<tr>
+<td>Hand-computed verdict</td>
+<td>n/a</td>
+<td>frame 1 fails by 30 points</td>
+</tr>
+<tr>
+<td>README sample scores</td>
+<td>n/a</td>
+<td>placeholder <code>[...]</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: Making the expected log trustworthy.</strong></p>
+<figure class="diagram"><a href="fig/35_dms_classifier_smoke_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/35_dms_classifier_smoke_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>From <code>SoC64/QEMU/soc64_baremetal/dms_smoke</code>:</p>
+<pre><code class="language-bash">make
+make run
+make run QEMU_CPU=&quot;rv64,v=true,vlen=128,elen=64&quot;
+</code></pre>
+<ul>
+<li>Compare frame 1's printed scores with the table above. If they match, the default verdict is FAIL; update the frame or weights, not the README text.</li>
+<li>Never put <code>[...]</code> in an expected log. Paste captured output.</li>
+<li>Log the margin between the top two classes. A margin under a few percent of the score range is a warning.</li>
+<li>Keep the deliberate mismatch frame (frame 4), and make sure it stays far from the boundary (today it predicts CRITICAL by 394).</li>
+<li>For DMS, check overlapping classes first: DROWSY and CRITICAL share eye, mouth, blink and nod signals.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>Encode domain features by name. It is what let us see, by reading the array, why frame 1 tips the way it does.</li>
+<li>A <code>expect_match</code> flag is a cheap way to test the mismatch path in the same run.</li>
+<li>Expected logs must be captured, not written. A placeholder in an expected log is a missing test.</li>
+<li>Overlapping classes need margin checks, not just argmax checks.</li>
+<li>Hand arithmetic on a tiny static model is a valid review tool. Use it before trusting a green summary.</li>
+</ol>
+<h2>CTA</h2>
+<p>Open the expected-output section of your favourite smoke test. If any value in it is a placeholder or was typed rather than pasted from a run, re-run it today and paste the real output. You may find what we found.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="34-face-embed-qemu.html"><small>← #34</small>Face-Embedding Verification Harness on QEMU RVV</a><a class="next" href="36-custom-myuart-qemu.html"><small>#36 →</small>Custom MyUART at 0x10000200 on QEMU Virt</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

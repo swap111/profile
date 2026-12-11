@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#37 MMIO Smoke Across UART CLINT PLIC Before Custom IP · SwapnaLoka Blog</title>
+<meta name="description" content="Before any vision, CNN or SPI model gets blamed, one bare-metal binary has to prove that the boring parts of the platform answer: the console UART, the CLINT and the PLIC. mmio_sm…">
+<meta property="og:title" content="#37 MMIO Smoke Across UART CLINT PLIC Before Custom IP · SwapnaLoka Blog">
+<meta property="og:description" content="Before any vision, CNN or SPI model gets blamed, one bare-metal binary has to prove that the boring parts of the platform answer: the console UART, the CLINT and the PLIC. mmio_sm…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/37-mmio-smoke-uart-clint-plic.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/37-mmio-smoke-uart-clint-plic.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #37</p>
+    <p class="post__series">Sweat To Register To Reality · #37</p>
+    <h1>MMIO Smoke Across UART CLINT PLIC Before Custom IP</h1>
+    <p class="post__meta">Software Emulation / Platform Bring-up · Intermediate · 8 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="32-qemu-peripheral-island.html">32 QEMU peripheral island</a> · <a href="36-custom-myuart-qemu.html">36 Custom MyUART on QEMU</a> · <a href="39-qemu-smoke-app-matrix.html">39 QEMU smoke-app matrix</a> · 80 QEMU virt UART hello · 116 PLIC source map wiring · 118 CLINT timer MTIP path · 122 QEMU CLINT MMIO restore · 143 Sanity precheck first test</p>
+<h2>Hook</h2>
+<p>Before any vision, CNN or SPI model gets blamed, one bare-metal binary has to prove that the boring parts of the platform answer: the console UART, the CLINT and the PLIC.
+<code>mmio_smoke</code> does that in four steps, restores every register it touches, and ends with one <code>OVERALL</code> line. It is gate zero for every QEMU change we make.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> after a <code>virt.c</code> edit or a QEMU rebase, a broken platform register looks exactly like a broken custom device.</li>
+<li><strong>Approach:</strong> write-readback on registers whose behaviour is fixed by the platform: UART <code>SCR</code> and <code>LCR</code>, CLINT <code>msip</code> and <code>mtimecmp</code>, PLIC priority, enable and threshold. Optional GPIO step behind a build flag.</li>
+<li><strong>Design rule:</strong> read the original value, change it in a known way, read back, compare, restore.</li>
+<li><strong>Result:</strong> default log is <code>pass=3 fail=0 OVERALL PASS</code> with GPIO skipped. The test proves the registers exist and hold values. It does not prove interrupts are delivered.</li>
+</ul>
+<h2>Context</h2>
+<p>The app is <code>SoC64/QEMU/soc64_baremetal/mmio_smoke/</code>, number 2 in the recommended bring-up order after the UART console app. It runs on stock QEMU <code>virt</code> with <code>-bios none</code>, so it executes in M-mode on hart 0 with interrupts disabled.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Block</th>
+<th>Base</th>
+<th>Registers probed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>UART0 (ns16550)</td>
+<td><code>0x1000_0000</code></td>
+<td><code>LSR</code> (read), <code>SCR +0x07</code>, <code>LCR +0x03</code></td>
+</tr>
+<tr>
+<td>CLINT / ACLINT</td>
+<td><code>0x0200_0000</code></td>
+<td><code>msip</code> hart 0 <code>+0x0000</code>, <code>mtimecmp</code> hart 0 <code>+0x4000/+0x4004</code>, <code>mtime</code> <code>+0xBFF8/+0xBFFC</code> (read)</td>
+</tr>
+<tr>
+<td>PLIC</td>
+<td><code>0x0C00_0000</code></td>
+<td>priority source 1 <code>+0x000004</code>, pending word 0 <code>+0x001000</code> (read), enable hart 0 M <code>+0x002000</code>, threshold hart 0 M <code>+0x200000</code></td>
+</tr>
+<tr>
+<td>GPIO (optional)</td>
+<td><code>GPIO_BASE</code></td>
+<td><code>VALUE +0x00</code>, <code>DIR +0x04</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 1: What the smoke touches.</strong></p>
+<figure class="diagram"><a href="fig/37_mmio_smoke_uart_clint_plic_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/37_mmio_smoke_uart_clint_plic_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p>Every step follows the same pattern. The UART one, for example:</p>
+<pre><code class="language-c">// mmio_smoke.c
+scr_before = UART_SCR;
+UART_SCR = (uint8_t)(scr_before ^ 0xA5U);
+scr_after = UART_SCR;
+lcr_before = UART_LCR;
+UART_LCR = lcr_before ^ 0x08U;
+lcr_after = UART_LCR;
+UART_LCR = lcr_before; /* restore */
+...
+if (scr_after == (uint8_t)(scr_before ^ 0xA5U) &amp;&amp; lcr_after == (uint8_t)(lcr_before ^ 0x08U)) {
+    uart_puts(&quot;[MMIO] UART TEST_PASS\n&quot;);
+</code></pre>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Write</th>
+<th>Check</th>
+<th>Restore</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 UART</td>
+<td><code>SCR ^= 0xA5</code>, <code>LCR ^= 0x08</code></td>
+<td>both read back as written</td>
+<td><code>LCR</code> restored immediately (it is the console)</td>
+</tr>
+<tr>
+<td>2 CLINT</td>
+<td><code>msip ^= 1</code>, <code>mtimecmp_lo += 0x1000</code></td>
+<td>both read back as written</td>
+<td><code>msip</code>, <code>mtimecmp</code> lo and hi</td>
+</tr>
+<tr>
+<td>3 PLIC</td>
+<td>priority[1] = 1, enable |= bit 1, threshold = 0</td>
+<td>all three read back</td>
+<td>all three</td>
+</tr>
+<tr>
+<td>4 GPIO</td>
+<td><code>DIR \|= 1</code>, <code>VALUE ^= 1</code></td>
+<td><code>VALUE</code> reads back toggled</td>
+<td><code>VALUE</code>, <code>DIR</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>mtime</code> and PLIC pending are read and printed, not checked.</p>
+<p><strong>Figure 2: The probe-and-restore pattern.</strong></p>
+<figure class="diagram"><a href="fig/37_mmio_smoke_uart_clint_plic_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/37_mmio_smoke_uart_clint_plic_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>The first version of this post said the PLIC enable wrote the wrong hart mask and "pending never rose". This test cannot observe that. It never raises an interrupt and never checks pending; it only reads pending once and prints it. The story did not fit the test, so it is gone. The real lessons from the code are about what a smoke like this can and cannot claim.</p>
+<p><strong>Context index is the trap.</strong> On QEMU <code>virt</code>, PLIC context 0 is hart 0 M-mode and context 1 is hart 0 S-mode. Enable words are at <code>0x2000 + 0x80 × context</code> and thresholds at <code>0x200000 + 0x1000 × context</code>. The app uses context 0, which is right for <code>-bios none</code>. Under OpenSBI and Linux, the same addresses belong to a context the kernel does not use. A write-readback still passes there, because the register exists, but no interrupt would ever reach the kernel.</p>
+<p><strong>The optional GPIO step has two gotchas.</strong>
+1. The README example builds with <code>-DGPIO_BASE=0x10112000UL</code>. Nothing is mapped there in our <code>virt</code> tree. Our <code>soc64-gpio</code> model sits at <code>0x1000_0500</code>, with <code>DATA</code> at <code>0x00</code> and <code>DIR</code> at <code>0x04</code>, which is exactly the layout the step expects.
+2. The Makefile's <code>run</code> target depends only on the ELF, and the ELF depends only on the source files. <code>make run EXTRA_CFLAGS=...</code> after a normal build reuses the old binary. The GPIO step stays skipped and the log still says <code>OVERALL PASS</code>. Run <code>make clean</code> first.</p>
+<p><strong>Figure 3: What a green mmio_smoke does and does not prove.</strong></p>
+<figure class="diagram"><a href="fig/37_mmio_smoke_uart_clint_plic_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/37_mmio_smoke_uart_clint_plic_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Original post</th>
+<th>Repo today</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Failure story</td>
+<td>wrong PLIC hart mask, pending never rose</td>
+<td>not observable by this test; removed</td>
+</tr>
+<tr>
+<td>PLIC scope</td>
+<td>"fixed enable word offset per virt spec"</td>
+<td>context 0 (hart 0 M) used; restore after probe</td>
+</tr>
+<tr>
+<td>GPIO step</td>
+<td>"optional via flag"</td>
+<td>correct layout for <code>soc64-gpio</code>; README example base is unmapped; needs <code>make clean</code></td>
+</tr>
+<tr>
+<td>Path</td>
+<td><code>apps/mmio_smoke</code></td>
+<td><code>soc64_baremetal/mmio_smoke</code> (README still says <code>apps/</code>)</td>
+</tr>
+<tr>
+<td>Role</td>
+<td>"gate zero"</td>
+<td>listed in <code>OPEN_TASKS.md</code> Priority 0: keep passing after any <code>virt.c</code> memmap or IRQ change</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: Where mmio_smoke sits in a QEMU change.</strong></p>
+<figure class="diagram"><a href="fig/37_mmio_smoke_uart_clint_plic_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/37_mmio_smoke_uart_clint_plic_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>From <code>SoC64/QEMU/soc64_baremetal/mmio_smoke</code>:</p>
+<pre><code class="language-bash">make
+make run                     # expect: summary pass=3 fail=0, GPIO TEST_SKIP, OVERALL PASS
+
+make clean
+make run EXTRA_CFLAGS=&quot;-DGPIO_BASE=0x10000500UL&quot;   # soc64-gpio in the vendored virt tree
+</code></pre>
+<ul>
+<li>Run after every QEMU rebase and every <code>virt.c</code> memmap or IRQ edit.</li>
+<li>Restore every register, starting with the console <code>LCR</code>, or the rest of the log is garbage.</li>
+<li>Log before and after values for every probe, not only the verdict.</li>
+<li>Name the PLIC context explicitly in code and in the log.</li>
+<li>Treat a passing write-readback as "the register exists". Add separate tests for delivery.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>Prove the platform before blaming custom IP. If CLINT fails, nothing above it is worth debugging.</li>
+<li>Probe, compare, restore. A smoke that leaves the console reconfigured breaks the next step.</li>
+<li>Write-readback proves decode and storage, not behaviour. Say which one your test proves.</li>
+<li>Build flags without a rebuild dependency produce stale binaries that pass. Make the flag a prerequisite or always clean.</li>
+<li>Example addresses in READMEs must be real on your tree. A wrong example is worse than none.</li>
+</ol>
+<h2>CTA</h2>
+<p>Look at your platform smoke test and write two lists: what a PASS proves and what it does not. Put the second list in the test's README. It will save the next engineer a day of trusting a green log for the wrong reason.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="36-custom-myuart-qemu.html"><small>← #36</small>Custom MyUART at 0x10000200 on QEMU Virt</a><a class="next" href="38-qemu-spi-flash-slave.html"><small>#38 →</small>SoC64 SPI Master and Flash Slave in QEMU</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

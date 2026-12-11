@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#40 Genesys 2 Bring-Up Command Map · SwapnaLoka Blog</title>
+<meta name="description" content="New engineers kept asking for one table: compile, synthesize, bitstream, program. The answers were spread across a top README, an RTL README, a JTAG guide and two firmware READMEs.…">
+<meta property="og:title" content="#40 Genesys 2 Bring-Up Command Map · SwapnaLoka Blog">
+<meta property="og:description" content="New engineers kept asking for one table: compile, synthesize, bitstream, program. The answers were spread across a top README, an RTL README, a JTAG guide and two firmware READMEs.…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/40-genesys2-command-map.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/40-genesys2-command-map.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #40</p>
+    <p class="post__series">Sweat To Register To Reality · #40</p>
+    <h1>Genesys 2 Bring-Up Command Map</h1>
+    <p class="post__meta">FPGA Emulation · Intermediate · 7 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> 43 ROM vs RAM boot · 44 prep-bootrom staging · 45 uart vs led bitstream · 46 XSIM fpga_top · 47 Verilator FPGA sanity · <a href="41-bscane2-jtag-axi.html">41 BSCANE2 JTAG to AXI</a> · 48 CVA6 bitstream-test</p>
+<h2>Hook</h2>
+<p>New engineers kept asking for one table: compile, synthesize, bitstream, program. The answers were spread across a top README, an RTL README, a JTAG guide and two firmware READMEs.
+The fix was not a new tool. It was a single command map, backed by a Makefile that refuses to build a bitstream from the wrong ROM image.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> Genesys 2 bring-up of the SoC64 Simple RISC-V SoC needed six-plus commands in the right order, and the order mattered because the firmware is baked into the bitstream.</li>
+<li><strong>Root cause:</strong> The boot ROM contents come from a <code>bootrom.hex</code> file that Vivado reads at synthesis time. Skip or misorder the staging step and you get a perfectly routed bitstream that runs the wrong program, or nothing.</li>
+<li><strong>Fix:</strong> <code>FPGA_README.md</code> carries one "Quick command map" table. The Makefile holds the part (<code>PART ?= xc7k325tffg900-2</code>) in a single variable, passes it to both synth and impl, and guards the ROM image at three points.</li>
+<li><strong>Result:</strong> One documented bring-up order: Verilator sanity, then XSIM full-top sim, then synth and implement, then program and press reset.</li>
+</ul>
+<h2>Context</h2>
+<p>The board is a Digilent Genesys 2 (<code>xc7k325tffg900-2</code>). The FPGA top <code>fpga_top.v</code> wraps the same <code>asic_top</code> that the ASIC simulation uses. All SoC RTL stays under <code>ASIC_RTL/src/</code> and is compiled into the FPGA build by the FPGA Makefile, not copied.</p>
+<p><strong>Figure 1: Where the Genesys 2 flow lives in the Simple RISC-V tree.</strong></p>
+<figure class="diagram"><a href="fig/40_genesys2_command_map_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/40_genesys2_command_map_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p>The command map from <code>FPGA_README.md</code>, run from <code>Simple_RISCV_System/</code>:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Command</th>
+<th>Output</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Compile (XSIM elaboration check)</td>
+<td><code>make -C FPGA_RTL compile</code></td>
+<td><code>FPGA_RTL/work_fpga/</code></td>
+</tr>
+<tr>
+<td>Synthesize</td>
+<td><code>make -C FPGA_RTL synthesize</code></td>
+<td>synth checkpoint and reports</td>
+</tr>
+<tr>
+<td>Implement + bitstream</td>
+<td><code>make -C FPGA_RTL implement</code></td>
+<td><code>FPGA_RTL/work_fpga/fpga_top.bit</code></td>
+</tr>
+<tr>
+<td>Bitstream alias</td>
+<td><code>make -C FPGA_RTL bitstream</code></td>
+<td>same as <code>implement</code></td>
+</tr>
+<tr>
+<td>XSIM full-top sim</td>
+<td><code>make -C FPGA_Simulation simulate-xsim</code></td>
+<td>log and VCD under <code>FPGA_Simulation/artifacts/xsim/</code></td>
+</tr>
+<tr>
+<td>Verilator sanity</td>
+<td><code>make -C FPGA_Simulation sanity-verilator-lint</code>, then <code>sanity-verilator</code></td>
+<td><code>FPGA_Simulation/artifacts/verilator/</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>make -C FPGA_RTL help</code> prints every target and variable. The one-shot targets are <code>led-bitstream</code> and <code>uart-bitstream</code>.</p>
+<p>The key Makefile variables:</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Default</th>
+<th>Why it matters</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PART</code></td>
+<td><code>xc7k325tffg900-2</code></td>
+<td>Defined once, passed as a Tcl argument to both <code>synth</code> and <code>impl</code> runs</td>
+</tr>
+<tr>
+<td><code>TOP</code></td>
+<td><code>fpga_top</code></td>
+<td>Bitstream name follows it: <code>work_fpga/fpga_top.bit</code></td>
+</tr>
+<tr>
+<td><code>USE_AXI_SRAM_LEGACY</code></td>
+<td><code>1</code></td>
+<td>6 KiB <code>axi_sram</code> on AXI slot 3 for the stack of the LED demo</td>
+</tr>
+<tr>
+<td><code>AXI_SRAM_SIZE_KB</code></td>
+<td><code>6</code></td>
+<td>Must match the <code>genesys2_gpio_led</code> linker RAM length</td>
+</tr>
+<tr>
+<td><code>BAREMETAL_DIR</code></td>
+<td><code>../software/testcases/genesys2_gpio_led</code></td>
+<td>Default ROM image source</td>
+</tr>
+<tr>
+<td><code>XDC_FILE</code></td>
+<td><code>constraints/genesys2_gpio_led.xdc</code></td>
+<td>Clock, reset, UART, LEDs, PMOD JTAG pins</td>
+</tr>
+</tbody>
+</table></div>
+<p>Both synthesis and implementation go through the same Tcl script with the same argument list:</p>
+<pre><code class="language-makefile">$(VIVADO) -mode $(VIVADO_MODE) -source $(abspath $(VIVADO_SCRIPT)) \
+    -tclargs impl $(abspath $(WORK_DIR)) $(PART) $(TOP) \
+    &quot;$(SOURCES_ABS)&quot; &quot;$(INCLUDE_DIRS_ABS)&quot; &quot;$(abspath $(XDC_FILE))&quot; &quot;$(SOC_VIVADO_DEFINES)&quot;
+</code></pre>
+<p><strong>Figure 2: What build_genesys2.tcl does with those arguments.</strong></p>
+<figure class="diagram"><a href="fig/40_genesys2_command_map_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/40_genesys2_command_map_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>The expensive failures in this flow were never Vivado errors. They were clean bitstreams that ran the wrong thing. The troubleshooting table in the LED demo README lists exactly those cases, and every one of them used to cost a full synth and place run to find:</p>
+<ul>
+<li>A stale <code>bootrom.hex</code>: the board runs the previous firmware.</li>
+<li>A RAM size mismatch: the firmware stack sits at <code>0x8000_1800</code> (6 KiB above <code>0x8000_0000</code>), so a build without the 6 KiB <code>axi_sram</code> leaves the stack pointing at nothing.</li>
+<li>Vivado did not load the ROM: if <code>rom[0]</code> stays zero, the core never leaves its start-up loop.</li>
+<li>The SoC is still held in reset: the CPU reset button was not pressed, or the PMOD JTAG reset gate was on.</li>
+</ul>
+<p>The command map turned these from tribal knowledge into a decision tree.</p>
+<p><strong>Figure 3: "Bitstream built, LEDs dark" triage, from the demo README.</strong></p>
+<figure class="diagram"><a href="fig/40_genesys2_command_map_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/40_genesys2_command_map_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Commands spread over several READMEs</td>
+<td>One "Quick command map" table in <code>FPGA_README.md</code></td>
+</tr>
+<tr>
+<td>Firmware order learned by trial</td>
+<td>Documented bring-up order, simulation first</td>
+</tr>
+<tr>
+<td>Part number repeated by hand</td>
+<td><code>PART ?= xc7k325tffg900-2</code> once, passed to synth and impl</td>
+</tr>
+<tr>
+<td>Missing ROM hex found on the bench</td>
+<td><code>build_genesys2.tcl</code> exits with "run: make prep-bootrom"</td>
+</tr>
+<tr>
+<td>"Which ROM is in this bitstream?"</td>
+<td><code>implement</code> prints the staged hex line 1, <code>work_fpga/.bootrom_source</code> names the source directory</td>
+</tr>
+<tr>
+<td>LED vs UART demos built by hand</td>
+<td><code>make led-bitstream</code> and <code>make uart-bitstream</code> one-shots</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: The documented bring-up order, cheapest check first.</strong></p>
+<figure class="diagram"><a href="fig/40_genesys2_command_map_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/40_genesys2_command_map_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<p><strong>Figure 5: Make target dependencies behind the table.</strong></p>
+<figure class="diagram"><a href="fig/40_genesys2_command_map_fig5.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/40_genesys2_command_map_fig5.svg" alt="Diagram 5" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>From <code>SoC64/Archive/Simple_RISCV_System/</code> (the Simple RISC-V tree is archived; the CVA6 product tree has its own flow, see article 48):</p>
+<pre><code class="language-bash">make -C FPGA_Simulation sanity-verilator-lint
+make -C FPGA_Simulation simulate-xsim          # expect [TB][RESULT] PASS
+make -C FPGA_RTL led-bitstream                  # LED ROM + implement in one shot
+# or: make -C FPGA_RTL prep-bootrom &amp;&amp; make -C FPGA_RTL implement
+make -C FPGA_RTL help                           # every target and variable
+</code></pre>
+<ul>
+<li>Confirm the synth log prints <code>INFO: BOOTROM_HEX_FILE = .../work_fpga/bootrom.hex</code>.</li>
+<li>Confirm <code>implement</code> printed <code>bitstream uses staged bootrom line1: 8001011380002137</code>.</li>
+<li>Check <code>work_fpga/.bootrom_source</code> names the firmware directory you meant.</li>
+<li>Check the timestamp of <code>work_fpga/fpga_top.bit</code> before you program.</li>
+<li>Program through Vivado Hardware Manager on the USB JTAG port, then press the center CPU reset button.</li>
+<li>Serial terminal, if used: 115200 8N1 on the USB-UART port.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>When firmware is baked into the bitstream, the build order is part of the design. Write it down as a table, not prose.</li>
+<li>Keep the part number in one variable and pass it to every Vivado step. Repeated literals drift.</li>
+<li>Fail early on missing inputs. A Tcl check for <code>bootrom.hex</code> costs one line and saves a full synthesis run.</li>
+<li>Print what went in. One line of the staged hex in the <code>implement</code> output answers "which ROM is this?" without opening Vivado.</li>
+<li>Put the cheap checks first: Verilator sanity in minutes, XSIM before bitgen, the bench last.</li>
+</ol>
+<h2>CTA</h2>
+<p>If your FPGA bring-up needs a senior engineer in the room, write the command map. Which step in your flow fails silently today?</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="39-qemu-smoke-app-matrix.html"><small>← #39</small>QEMU Smoke-App Matrix One Makefile Per Peripheral</a><a class="next" href="41-bscane2-jtag-axi.html"><small>#41 →</small>BSCANE2 USER1 72-Bit JTAG-to-AXI Fabric Scan</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

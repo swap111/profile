@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#15 Robust Result Readback on Mixed-Width Buses · SwapnaLoka Blog</title>
+<meta name="description" content="Our testbench has a function with this line in it: if (lo_w == 32&#x27;h0000_040a &amp;&amp; hi_w != 32&#x27;h0). 0x0000_040A is not a random value. Bit for bit, it is what the AI engine&#x27;s STATU…">
+<meta property="og:title" content="#15 Robust Result Readback on Mixed-Width Buses · SwapnaLoka Blog">
+<meta property="og:description" content="Our testbench has a function with this line in it: if (lo_w == 32&#x27;h0000_040a &amp;&amp; hi_w != 32&#x27;h0). 0x0000_040A is not a random value. Bit for bit, it is what the AI engine&#x27;s STATU…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/15-robust-result-readback-mixed-width.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/15-robust-result-readback-mixed-width.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #15</p>
+    <p class="post__series">Sweat To Register To Reality · #15</p>
+    <h1>Robust Result Readback on Mixed-Width Buses</h1>
+    <p class="post__meta">SoC Integration / CSR Verification · Advanced · 9 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="02-axi-ahb-lane-bug-debug.html">02 AXI-AHB lane bug</a> · <a href="04-lane-aware-mmio-helpers.html">04 Lane-aware MMIO helpers</a> · <a href="18-status-register-truthiness.html">18 Status register truthiness</a> · <a href="19-verification-helper-task-design.html">19 Verification helper design</a> · <a href="22-rtl-vs-tb-vs-bridge-triage.html">22 RTL vs TB vs bridge triage</a></p>
+<h2>Hook</h2>
+<p>Our testbench has a function with this line in it: <code>if (lo_w == 32'h0000_040a &amp;&amp; hi_w != 32'h0)</code>.
+<code>0x0000_040A</code> is not a random value. Bit for bit, it is what the AI engine's STATUS register reads after a four-word run. When the low half of a 64-bit result looks like a status register, the bug is in the bus path, not the math.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> a 64-bit RESULT lives in two 32-bit CSRs behind a 64-bit AXI to 32-bit AHB bridge. Reading it "as 64 bits" gives wrong or misleading values.</li>
+<li><strong>Root cause:</strong> each AXI read returns one 32-bit word in one lane, chosen by <code>addr[2]</code>. Before May 2026 the bridge always put read data in the low lane and ignored <code>wstrb</code> on writes.</li>
+<li><strong>Fix:</strong> the bridge now places read data by <code>addr[2]</code> and rebuilds the write lane from <code>wstrb</code>. The TB reads LO and HI separately and extracts each lane with <code>tb_axi_rdata_word32</code>.</li>
+<li><strong>Result:</strong> the golden CNN test compares a properly assembled 64-bit RESULT and fails with <code>$fatal</code> on mismatch. One workaround filter is still in the code and should be removed.</li>
+</ul>
+<h2>Context</h2>
+<p>The xAI behavioural AI engine sits on AHB slot 6 (<code>0xA000_6000</code>) of the archived SoC64-M SoC (<code>asic_top</code>, archived 23 Sep 2026). The CPU and the directed TB both reach it through the same path: 64-bit AXI, AXI slot 15 (the AHB aperture <code>0xA000_0000</code>–<code>0xA000_FFFF</code>), <code>axi_to_ahb_bridge</code>, then <code>ahb_interconnect_16</code>.</p>
+<p><strong>Figure 1: Where RESULT lives.</strong></p>
+<figure class="diagram"><a href="fig/15_robust_result_readback_mixed_width_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/15_robust_result_readback_mixed_width_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p>The register map (<code>AXI_AI_Engine/rtl/ai_engine_reg_map.v</code>) is 32 bits wide. The 64-bit AXI beat carries one of those words, and <code>addr[2]</code> decides which half.</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Register</th>
+<th><code>addr[2]</code></th>
+<th>AXI lane that carries it</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x10</code></td>
+<td>STATUS</td>
+<td>0</td>
+<td><code>rdata[31:0]</code></td>
+<td><code>{samples[23:0], 4'b0, ucode_loaded, overflow, done, busy}</code></td>
+</tr>
+<tr>
+<td><code>0x14</code></td>
+<td>RESULT_LO</td>
+<td>1</td>
+<td><code>rdata[63:32]</code></td>
+<td><code>status_result[31:0]</code></td>
+</tr>
+<tr>
+<td><code>0x18</code></td>
+<td>RESULT_HI</td>
+<td>0</td>
+<td><code>rdata[31:0]</code></td>
+<td><code>status_result[63:32]</code></td>
+</tr>
+<tr>
+<td><code>0x1C</code></td>
+<td>SAMPLES</td>
+<td>1</td>
+<td><code>rdata[63:32]</code></td>
+<td>samples consumed</td>
+</tr>
+</tbody>
+</table></div>
+<p>Read the table twice. RESULT_<strong>LO</strong> arrives in the <strong>upper</strong> lane and RESULT_<strong>HI</strong> in the <strong>lower</strong> lane. Any code that writes <code>rd_data[31:0]</code> for both is wrong for one of them.</p>
+<p>The bridge (<code>ASIC_RTL/src/axi_to_ahb_bridge.sv</code>) does one AHB word transfer per AXI beat:</p>
+<pre><code class="language-systemverilog">// Upper AHB word when only high strobes are set (SW/SH/SB at +4..+7).
+wire wr_upper = (|wstrb_q[(AXI_DATA_WIDTH/8)-1:AHB_DATA_WIDTH/8]) &amp;&amp;
+                !(|wstrb_q[(AHB_DATA_WIDTH/8)-1:0]);
+// Read lane: place 32-bit hrdata in upper/lower half of 64-bit axi_rdata.
+wire rd_upper = addr_q[2];
+</code></pre>
+<p>The TB side lives in <code>ASIC_Simulation/tb/tb_helpers.sv</code>:</p>
+<pre><code class="language-systemverilog">function automatic logic [31:0] tb_axi_rdata_word32(input logic [63:0] addr,
+                                                    input logic [63:0] rdata);
+  if (addr[2]) tb_axi_rdata_word32 = rdata[63:32];
+  else         tb_axi_rdata_word32 = rdata[31:0];
+endfunction
+
+function automatic logic [63:0] tb_xai_assemble_result64(input logic [63:0] rd_lo,
+                                                         input logic [63:0] rd_hi);
+  ...
+  lo_w = tb_axi_rdata_word32(TB_XAI_AI_REG_RESULT_LO, rd_lo);
+  hi_w = tb_axi_rdata_word32(TB_XAI_AI_REG_RESULT_HI, rd_hi);
+  tb_xai_assemble_result64 = {hi_w, lo_w};
+  // When addr[2] lane mux returns STATUS junk on LO, prefer the HI-beat word.
+  if (lo_w == 32'h0000_040a &amp;&amp; hi_w != 32'h0)
+    tb_xai_assemble_result64 = {32'h0, hi_w};
+endfunction
+</code></pre>
+<p><code>xai_ai_read_result64</code> issues two separate AXI reads (LO, then HI), checks both responses are OKAY, and calls the assembly function.</p>
+<p><strong>Figure 2: Two reads, two lanes, one value.</strong></p>
+<figure class="diagram"><a href="fig/15_robust_result_readback_mixed_width_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/15_robust_result_readback_mixed_width_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>The CPU path came first. In May 2026 <code>INTEGRATION.md</code> recorded issue P1: the <code>xai_ai_engine_csr</code> CPU test read back <code>0x00000000</code> for CSRs it had just written, while the directed test passed. The fix commit (26 May 2026) names two causes:</p>
+<ol>
+<li>The bridge ignored <code>wstrb</code>. The core sends a bus-aligned <code>awaddr</code> with <code>wstrb=0xF0</code> for a 32-bit store at +4, so the bridge wrote the wrong word with the wrong data. On reads it always put <code>hrdata</code> in <code>rdata[31:0]</code>.</li>
+<li>In <code>ahb_lite_ai_ctrl.v</code>, <code>reg_wr_strb</code> was combinational from <code>hsize</code>. It collapsed to byte-only when the bus went idle, so only byte 0 of each CSR was written.</li>
+</ol>
+<p>After that fix, lane placement follows <code>addr[2]</code>. The junk filter for <code>0x0000_040A</code> is still in <code>tb_xai_assemble_result64</code>. Decode the value against the STATUS layout and you can see where it came from:</p>
+<p><strong>Figure 3: Why 0x0000_040A means "you read STATUS".</strong></p>
+<figure class="diagram"><a href="fig/15_robust_result_readback_mixed_width_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/15_robust_result_readback_mixed_width_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<p>Two things in the current code are worth knowing:</p>
+<ul>
+<li>The filter can misfire. A genuine RESULT whose low word is <code>0x0000_040A</code> with a non-zero high word would be rewritten to <code>{0, hi}</code>. A symptom filter in a golden path is a latent false result.</li>
+<li><code>tc_xai_vision_ai_e2e.svh</code> still displays <code>rd_data[31:0]</code> for both <code>+0x14</code> and <code>+0x18</code>. By the table above, the RESULT_LO display reads the empty lane. That test only prints the value (the frame data is not a fixed golden), so nothing fails, which is exactly why it went unnoticed.</li>
+</ul>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Before (pre 26 May 2026)</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bridge write lane</td>
+<td><code>wstrb</code> ignored, low word always used</td>
+<td><code>wr_upper</code> from <code>wstrb_q</code>, <code>ahb_haddr[2] = wr_upper</code></td>
+</tr>
+<tr>
+<td>Bridge read lane</td>
+<td><code>hrdata</code> always in <code>rdata[31:0]</code></td>
+<td><code>hrdata</code> placed by <code>addr_q[2]</code></td>
+</tr>
+<tr>
+<td>AI slave write strobe</td>
+<td>combinational from <code>hsize</code>, collapsed on idle</td>
+<td>registered with the write phase</td>
+</tr>
+<tr>
+<td>TB CSR access</td>
+<td>raw <code>rd_data</code> slices in testcases</td>
+<td><code>xai_ai_csr_read</code> / <code>tb_axi_rdata_word32</code></td>
+</tr>
+<tr>
+<td>Golden check</td>
+<td>display only</td>
+<td><code>tb_check_u64_fatal("AI RESULT golden", ...)</code> in <code>tc_xai_nn_simple_cnn</code></td>
+</tr>
+<tr>
+<td>Still open</td>
+<td></td>
+<td>remove the <code>0x040A</code> filter, fix the E2E display lanes</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Figure 4: Readback rule as a flow.</strong></p>
+<figure class="diagram"><a href="fig/15_robust_result_readback_mixed_width_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/15_robust_result_readback_mixed_width_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<p>Firmware follows the same rule. <code>software/drivers/test_api_methods_common.h</code> defines <code>mmio32_read</code>/<code>mmio32_write</code> as 32-bit volatile accesses, and its comment warns that 8-byte stores break writes to offsets +4/+8 unless the slave decodes <code>wstrb</code> lanes. The bridge comment adds the matching read-side warning: a full-width access maps to a single AHB word in the low lane, so one 64-bit load at <code>+0x10</code> returns STATUS and nothing else.</p>
+<h2>Repro / Checklist</h2>
+<p>From <code>ASIC_RTL/</code> of the archived tree:</p>
+<pre><code class="language-bash"># Golden CNN result through the full bus path (fatal on mismatch)
+make simulate-directed-only XAI_VISION=1 TESTCASE=TESTCASE_XAI_NN_SIMPLE_CNN SIM_PLUSARGS=&quot;+NO_VCD +VERBOSE_MMIO&quot;
+
+# CPU mirror of the CSR test (stages firmware, runs 20M cycles, writes the summary)
+make xai-cpu-regress XAI_VISION_REGRESS_TESTS=xai_ai_engine_csr
+</code></pre>
+<p>Note: after the tree moved under <code>SoC64/Archive/</code>, the default <code>XAI_PKG_ROOT</code> (<code>../../IP/xAI_VISION_Behavioural</code>) no longer resolves. Pass <code>XAI_PKG_ROOT=&lt;repo&gt;/SoC64/IP/xAI_VISION_Behavioural</code> and <code>MIPI_CSI2_ROOT</code> explicitly.</p>
+<ul>
+<li>Build a lane table for every mixed-width aperture: offset, <code>addr[2]</code>, lane. Put it in the integration doc.</li>
+<li>Never take one <code>rd_data[31:0]</code> slice for two registers whose <code>addr[2]</code> differ.</li>
+<li>Read LO and HI as two transactions; do not let firmware merge them into one 64-bit load.</li>
+<li>If a result word decodes cleanly as a status register, suspect the address or lane before the datapath.</li>
+<li>Do not leave value-based junk filters in golden paths. Fix the bus and delete the filter.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>Mixed-width readback is a function, not a cast. Write it once and use it everywhere.</li>
+<li>Lane order is not register order. On this map RESULT_LO is the upper lane.</li>
+<li>A "plausible" wrong value is worse than zero. Decode suspicious values against the register map.</li>
+<li>Display-only checks rot. If the value matters, compare it; if it does not, say so in the log.</li>
+<li>Workarounds belong in a tracked issue with an exit condition, not in a helper that every test calls.</li>
+</ol>
+<h2>CTA</h2>
+<p>Pick one 64-bit counter or result in your design that is split across two 32-bit registers. Write down which AXI lane each half arrives in. If the answer surprised anyone on the team, add a directed test that reads each half alone and checks it.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="14-lessons-from-failed-sim-runs.html"><small>← #14</small>Lessons from Failed Simulation Runs: Reading the Log Before the Waveform</a><a class="next" href="16-ip-tb-to-soc-regression-bridge.html"><small>#16 →</small>From IP Testbench to SoC Regression: Bridging xAI Vision</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

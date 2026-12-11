@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#25 Deferred Work Discipline: OPEN_TASKS as Single Source of Truth · SwapnaLoka Blog</title>
+<meta name="description" content="Our AI engine has a status bit called ucode_loaded that sets after a counter reaches 8. There is no microcode loader behind it. That is fine, because one file says so in plain wo…">
+<meta property="og:title" content="#25 Deferred Work Discipline: OPEN_TASKS as Single Source of Truth · SwapnaLoka Blog">
+<meta property="og:description" content="Our AI engine has a status bit called ucode_loaded that sets after a counter reaches 8. There is no microcode loader behind it. That is fine, because one file says so in plain wo…">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/25-deferred-work-open-tasks-discipline.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/25-deferred-work-open-tasks-discipline.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> #25</p>
+    <p class="post__series">Sweat To Register To Reality · #25</p>
+    <h1>Deferred Work Discipline: OPEN_TASKS as Single Source of Truth</h1>
+    <p class="post__meta">Engineering Process / Bring-up Management · Intermediate · 8 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><strong>Related:</strong> <a href="10-ucode-loaded-vs-real-ucode.html">10 ucode_loaded vs real ucode</a> · <a href="18-status-register-truthiness.html">18 Status register truthiness</a> · <a href="21-csr-smoke-to-e2e-golden.html">21 CSR smoke to E2E golden</a> · <a href="26-observability-csr-design.html">26 Observability CSR design</a> · 148 Changelog May-Jun 2026 · 149 OPEN_TASKS deferred discipline</p>
+<h2>Hook</h2>
+<p>Our AI engine has a status bit called <code>ucode_loaded</code> that sets after a counter reaches 8. There is no microcode loader behind it.
+That is fine, because one file says so in plain words: "full FCN/ANN/CNN inference with ucode hex still queued". A placeholder is only dangerous when nobody wrote down that it is one.</p>
+<h2>At a Glance</h2>
+<ul>
+<li><strong>Problem:</strong> bring-up creates shortcuts on purpose: a stub status bit, a behavioural DRAM, a CSR-only test. Each one is safe only while people remember it is a shortcut.</li>
+<li><strong>Root cause:</strong> deferred work lived in code comments, chat threads and people's heads, with no order and no exit criteria.</li>
+<li><strong>Fix:</strong> one <code>OPEN_TASKS.md</code> per tree, declared "the single source of truth for pending work", with phases, binary exit criteria, a "Queued (record only — not scheduled)" section, and finished items struck through rather than deleted.</li>
+<li><strong>Result:</strong> the pattern spread to the compiler and QEMU trees, and for the product SoC it grew into a generated tracker: 204 items, each with a "Repo evidence" column.</li>
+</ul>
+<h2>Context</h2>
+<p><code>OPEN_TASKS.md</code> lives at the root of the simple-core SoC64-M tree (archived 23 Sep 2026). Its first line: "This file is the single source of truth for pending work in <code>Simple_RISCV_System</code>." The same pattern appears in <code>SoC64/QEMU/OPEN_TASKS.md</code> and in the CVA6 tree's <code>compiler/OPEN_TASKS.md</code>, which says it "tracks phases for <code>compiler/</code> the same way the top-level <code>OPEN_TASKS.md</code> tracks SoC bring-up".</p>
+<p><strong>Figure 1: Where deferred work is recorded.</strong></p>
+<figure class="diagram"><a href="fig/25_deferred_work_open_tasks_discipline_fig1.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/25_deferred_work_open_tasks_discipline_fig1.svg" alt="Diagram 1" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>How It Works</h2>
+<p>The file has a fixed shape.</p>
+<p><strong>Phases with exit criteria.</strong> "Execution order: Genesys2 demo → xAI product → ASIC signoff. Do not start the next phase until regressions for the current phase are stable."</p>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Goal (quoted)</th>
+<th>Exit criteria (quoted)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 Genesys2 demo</td>
+<td>Repeatable board demo: program bitstream, BSCAN RAM load, UART + GPIO + DRAM init</td>
+<td>"Three cold boots; UART banner + GPIO <code>0xA5</code> marker without re-synth."</td>
+</tr>
+<tr>
+<td>2 xAI product</td>
+<td>"Vision → AI data path on FPGA/prototype, not CSR-only tests."</td>
+<td>"Named demo (frame in → score/result on UART), reproducible from a release tag."</td>
+</tr>
+<tr>
+<td>3 ASIC signoff</td>
+<td>Tapeout-ready RTL + verification closure</td>
+<td>"Frozen tag; regress summaries PASS; signoff waivers documented."</td>
+</tr>
+</tbody>
+</table></div>
+<p>Each phase has a task table with a status column (<code>Pending</code>, <code>Partial</code>, <code>In progress</code>, <code>Planned</code>, <code>Done</code>).</p>
+<p><strong>Queued, explicitly unscheduled.</strong> A section titled "Queued (record only — not scheduled)" holds work that is known and deliberately deferred:</p>
+<ul>
+<li>full FCN/ANN/CNN inference with microcode hex;</li>
+<li>an AI engine microcode/mode contract: a versioned microcode ISA with a load/validate flow, documented <code>cfg_mode</code> bitfields, observability CSRs (<code>ucode_version</code>, <code>ucode_crc_ok</code>, <code>ucode_pc</code>, <code>last_opcode</code>, <code>err_code</code>) and illegal-mode tests;</li>
+<li>128-bit AXI, with a stated first step (a 64→128 upsizer on the DRAM path only) and "Not required for current regressions";</li>
+<li>a dual-core (2-hart) SoC, with a rule for when to add it: "only after a defined software split ... Do <strong>not</strong> add for speculative '2× speed'".</li>
+</ul>
+<p><strong>Done stays visible.</strong> Finished items are struck through in place, for example "~~Add a regression summary step~~ Done: <code>scripts/regress_summary.py</code> + <code>make regress-summary-cpu</code> / <code>make regress-summary-directed</code>" and "~~Add Azure Pipelines CI~~ Done".</p>
+<p><strong>Figure 2: Life of an item.</strong></p>
+<figure class="diagram"><a href="fig/25_deferred_work_open_tasks_discipline_fig2.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/25_deferred_work_open_tasks_discipline_fig2.svg" alt="Diagram 2" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Failure / Debug Story</h2>
+<p>Three places where a shortcut met the file:</p>
+<ol>
+<li><strong>The stub status bit.</strong> In the behavioural AI engine, <code>ucode_loaded</code> is a 4-bit counter reaching 8 after enable. Two SoC tests check it and pass on an engine with no microcode (article 18). The file does not pretend otherwise: real inference with microcode is "still queued", and the observability CSRs that would make microcode state visible are listed as deferred.</li>
+<li><strong>The demo scope.</strong> Phase 1's exit criteria name a UART banner, a GPIO <code>0xA5</code> marker and three cold boots. AI inference is not in them. Phase 2's goal states the trap to avoid in its own words: "not CSR-only tests". A demo that ran the CSR smoke test could not be presented as "the AI works" without contradicting the file.</li>
+<li><strong>The IRQ that is not wired.</strong> In <code>asic_top.v</code> the AI engine's done interrupt is not connected to the PLIC. The file tracks it twice: Phase 2 "M-mode IRQ + AI DONE ISR: Partial", and in the core roadmap "wire xAI completion → PLIC → handler (Phase 2)".</li>
+</ol>
+<p><strong>Figure 3: A claim checked against the file.</strong></p>
+<figure class="diagram"><a href="fig/25_deferred_work_open_tasks_discipline_fig3.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/25_deferred_work_open_tasks_discipline_fig3.svg" alt="Diagram 3" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>What Changed</h2>
+<div class="tablewrap"><table>
+<thead>
+<tr>
+<th>Without the file</th>
+<th>With the file</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Deferred items scattered in comments and chats</td>
+<td>One file per tree, declared the source of truth</td>
+</tr>
+<tr>
+<td>"Mostly done"</td>
+<td>Binary exit criteria per phase</td>
+</tr>
+<tr>
+<td>Speculative features drift in</td>
+<td>Queued section with the condition for scheduling (e.g. dual-core)</td>
+</tr>
+<tr>
+<td>Finished items deleted</td>
+<td>Struck through with the evidence that closed them</td>
+</tr>
+<tr>
+<td>Status reported by hand</td>
+<td>Product SoC: tracker CSV and README generated from logs and the plan, each row with repo evidence</td>
+</tr>
+</tbody>
+</table></div>
+<p>For the product SoC the tracker now holds 204 items. Counted by kind:</p>
+<p><strong>Figure 4: Items in docs/engineering_tracker.csv by kind.</strong></p>
+<figure class="diagram"><a href="fig/25_deferred_work_open_tasks_discipline_fig4.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/25_deferred_work_open_tasks_discipline_fig4.svg" alt="Diagram 4" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<p><strong>Figure 5: Phase gates.</strong></p>
+<figure class="diagram"><a href="fig/25_deferred_work_open_tasks_discipline_fig5.svg" target="_blank" rel="noopener" title="Open full size"><img src="fig/25_deferred_work_open_tasks_discipline_fig5.svg" alt="Diagram 5" loading="lazy"></a><figcaption>Tap or click to open the diagram full size</figcaption></figure>
+<h2>Repro / Checklist</h2>
+<p>Look at the files:</p>
+<pre><code class="language-bash">cd soc-platform
+sed -n 1,60p SoC64/Archive/Simple_RISCV_System/OPEN_TASKS.md
+grep -n &quot;~~&quot; SoC64/Archive/Simple_RISCV_System/OPEN_TASKS.md        # finished items
+grep -n &quot;Queued&quot; -A3 SoC64/Archive/Simple_RISCV_System/OPEN_TASKS.md
+awk -F, 'NR&gt;1{print $1}' docs/engineering_tracker.csv | sort | uniq -c       # tracker by kind
+</code></pre>
+<ul>
+<li>Every TODO in RTL or TB code either gets fixed now or becomes a line in the file.</li>
+<li>Every phase has exit criteria a script or a person can check with yes/no.</li>
+<li>Deferred is not optional: put deferred items in "Queued" with the condition that schedules them.</li>
+<li>Strike through finished items and name the evidence (a make target, a summary file, a commit).</li>
+<li>Review the file when a phase gate is discussed, and before any external claim.</li>
+<li>Keep one file per tree. A second roadmap in slides or chat will drift.</li>
+</ul>
+<h2>Lessons</h2>
+<ol>
+<li>Deferred work that is written down is a plan. Deferred work that is not written down is a defect waiting for a customer.</li>
+<li>Stubs are safe only next to a sentence that says they are stubs.</li>
+<li>Binary exit criteria end "mostly done" arguments.</li>
+<li>A "Queued" section with conditions stops speculative features without losing the idea.</li>
+<li>As the project grows, generate the status from evidence (logs, plan data) instead of editing it by hand.</li>
+</ol>
+<h2>CTA</h2>
+<p>Create one <code>OPEN_TASKS.md</code> at the root of your bring-up repo today. Add three phases with yes/no exit criteria, a "Queued (not scheduled)" section, and move every TODO you can find into it.</p>
+    <aside class="post__note">Part of <b>Sweat To Register To Reality</b>, my series in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> newsletter on LinkedIn. It is written generically: "SoC64", "MCU10" and the repository names are neutral placeholders.</aside>
+    <nav class="post__pn" aria-label="More in the series"><a href="24-ci-for-hardware-regressions.html"><small>← #24</small>CI for Hardware Regressions: Azure Pipelines on Real Verilator</a><a class="next" href="26-observability-csr-design.html"><small>#26 →</small>Observability CSR Design: What to Expose Before You Need It</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#series">All articles in the series</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>
