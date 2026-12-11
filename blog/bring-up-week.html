@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bring-Up Week: The Calm Discipline of First Silicon · SwapnaLoka</title>
+<meta name="description" content="First silicon rewards preparation over heroics. How to get ready, run the first boot, triage failures and keep the team steady when parts arrive.">
+<meta property="og:title" content="Bring-Up Week: The Calm Discipline of First Silicon · SwapnaLoka">
+<meta property="og:description" content="First silicon rewards preparation over heroics. How to get ready, run the first boot, triage failures and keep the team steady when parts arrive.">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/bring-up-week.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/bring-up-week.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> <a href="../blog.html#essays">Essays</a></p>
+    <p class="post__series">Silicon & systems · Silicon · Bring-Up</p>
+    <h1>Bring-Up Week: The Calm Discipline of First Silicon</h1>
+    <p class="post__meta">Dec 11, 2026 · 5 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p>Picture the lab on the night the first parts arrive. A small box of packaged chips sits on the bench. Boards are laid out, power supplies are labelled, the oscilloscope is warmed up. Months, sometimes years, of work by dozens of people now come down to a few square millimetres of silicon that nobody has ever powered on.</p>
+<p>Anyone who has done bring-up knows the feeling. Excitement, nerves, and a strong pull to rush. I have learned that the teams who do best in that week are not the ones with the most heroes. They are the ones who prepared quietly for months and then stayed calm when the first surprise came. And the first surprise always comes.</p>
+<h2>Bring-up starts long before silicon</h2>
+<p>The real work of bring-up happens before tape-out. By the time parts arrive, most of what you will do in the lab should already be written down and, as far as possible, already exercised.</p>
+<p>That preparation has a few pillars. The boot path should have run on an FPGA prototype or emulator, with the same boot code you intend to use on silicon. Low-level tests for clocks, resets, power domains and memories should exist as small, independent programs, each with a clear pass or fail. The debug path, usually JTAG or a serial wire debug port plus a UART, should be proven on the prototype so you know your tools can reach the chip.</p>
+<p>The boards need their own readiness. Every rail should have a test point. Every boot strap should be reachable. A board that needs rework to probe a signal will cost you days at exactly the wrong time.</p>
+<p>Here is a short checklist I would want ticked before the first part goes into a socket:</p>
+<ul>
+<li><strong>Bring-up plan written and reviewed</strong>, with tests in a fixed order from simplest to most complex.</li>
+<li><strong>Board brought up without the chip</strong>: rails, sequencing, clocks and connectors verified with the socket empty.</li>
+<li><strong>Current limits set</strong> on every supply, with expected current per rail written down.</li>
+<li><strong>Debug access proven</strong> on the prototype with the same probe, software and scripts.</li>
+<li><strong>Boot code and first tests built</strong> from a tagged, reproducible version.</li>
+<li><strong>Known-good references ready</strong>: simulation waveforms and expected register values for the first tests.</li>
+<li><strong>Bug tracker and daily log set up</strong>, so every observation is captured, not remembered.</li>
+<li><strong>Escalation list agreed</strong>: who to call in design, verification, board and software for each block.</li>
+</ul>
+<h2>The first boot</h2>
+<p>When the moment comes, go slowly on purpose.</p>
+<p>Power first, with current limits low. Bring up the rails one at a time if the board allows it, and compare current on each rail against the expected value. A short or an unexpected draw is far better found at a low limit than by smoke.</p>
+<p>Then clocks and reset. Confirm the oscillator is running, the PLL locks, and reset releases cleanly. Then debug access: can the probe see the chip, read an identification register, halt the processor? Only then do you load code. The first program should do almost nothing: write a known value to a register, toggle a pin, print a character. Every step proves one more link in the chain.</p>
+<p>This order can feel painfully slow when everyone wants to see the AI engine run. But each step narrows the space of possible failures for the next. Skip ahead and a failure at step ten could have its root cause anywhere in steps one to nine.</p>
+<h2>Triage without panic</h2>
+<p>Something will not work. A memory test fails at one address. A peripheral reads back the wrong value. The chip boots on one board and not another. This is normal. It is the reason bring-up exists.</p>
+<p>Good triage follows a few habits.</p>
+<p><strong>Reproduce before you theorise.</strong> Can you make it fail every time? On every part? On every board? Over voltage and temperature? A failure that appears on one part only points somewhere very different from one that appears everywhere.</p>
+<p><strong>Separate the layers.</strong> Is it the chip, the board, the firmware, or the test itself? Swap one thing at a time. Run the same test from a different software path. Probe the board signal directly. Many "silicon bugs" turn out to be a board issue or a test assumption.</p>
+<p><strong>Go back to the source of truth.</strong> Compare against simulation. Run the same scenario in the RTL testbench and see whether it behaves the same. If simulation and silicon disagree, you have learned something important. If they agree, the bug was in the design all along and verification missed it, which is a different lesson.</p>
+<p><strong>Look for workarounds early.</strong> Most first-silicon issues can be worked around in firmware, board settings or configuration. Finding one keeps the rest of bring-up moving while the root cause is studied.</p>
+<p><strong>Write everything down.</strong> A short daily log of what was tried, what was seen and what was concluded saves enormous time. Memory is unreliable at the end of a long lab day.</p>
+<h2>Keeping the team steady</h2>
+<p>Bring-up is as much a people problem as a technical one. Long hours, high stakes and visible failures can turn a good team anxious and defensive.</p>
+<p>A few things help. Hold a short stand-up each morning with a clear list: what works, what is blocked, what we try today. Keep the list visible to everyone, including leadership, so updates do not depend on cornering engineers in the lab. Protect the people at the bench from too many questions; one person can collect and answer status requests.</p>
+<p>Avoid blame. When a bug is found, the right question is "how do we fix it and what will catch it next time?", not "whose block is it?" The designer of that block is usually the person best placed to help, and they will help more freely if they are not on trial.</p>
+<p>Celebrate small wins out loud. The first character on the UART, the first passing memory test, the first inference result. Bring-up is a long climb, and people need to see the progress.</p>
+<p>And plan for rest. A tired engineer misreads a scope, skips a step, or applies the wrong voltage. Shifts and handover notes are cheaper than a damaged board or a lost day chasing a mistake.</p>
+<h2>Takeaway</h2>
+<p>First silicon is not the time for improvisation. It rewards the team that prepared the boot path, the boards, the tests and the debug tools months earlier, and then works through the lab in a calm, ordered way.</p>
+<p>Go slowly at the start. Change one thing at a time. Trust simulation, but test it. Write everything down. Look after the people at the bench. Done this way, bring-up week stops being a crisis and becomes what it should be: the week the design team finally meets its chip.</p>
+    <aside class="post__note">An essay from SwapnaLoka. For new editions every week, follow <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> on LinkedIn.</aside>
+    <nav class="post__pn" aria-label="More essays"><a href="purpose-of-engineering.html"><small>← Previous essay</small>The Purpose of Engineering: A Conversation Between a Student and a Mentor</a><a class="next" href="karma-yoga-for-engineers.html"><small>Next essay →</small>Karma Yoga for Engineers</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#essays">All essays</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

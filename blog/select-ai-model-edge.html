@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How to Select the Right AI Model for Your Edge Hardware · SwapnaLoka</title>
+<meta name="description" content="The smartest AI model is not always the best model for your hardware.">
+<meta property="og:title" content="How to Select the Right AI Model for Your Edge Hardware · SwapnaLoka">
+<meta property="og:description" content="The smartest AI model is not always the best model for your hardware.">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/select-ai-model-edge.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/select-ai-model-edge.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> <a href="../blog.html#essays">Essays</a></p>
+    <p class="post__series">Silicon & systems · Edge AI</p>
+    <h1>How to Select the Right AI Model for Your Edge Hardware</h1>
+    <p class="post__meta">Nov 18, 2026 · 4 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p><em>The smartest AI model is not always the best model for your hardware.</em></p>
+<p>In Edge AI, model selection is often approached as an algorithmic exercise: compare accuracy, parameter count, TOPS requirements and benchmark scores—and choose the winner.</p>
+<p>But real-world deployment is much more demanding.</p>
+<p>An AI model that performs exceptionally well in a cloud environment may struggle on an edge device with limited SRAM, bandwidth, power, thermal headroom and compute resources.</p>
+<p>The real engineering challenge is not simply selecting a model.</p>
+<p>It is matching the <strong>AI workload, model architecture, compute platform, memory hierarchy and application requirements</strong>.</p>
+<p>Here are seven considerations I believe should guide that decision.</p>
+<p><strong>1. Start with the problem, not the model</strong></p>
+<p>Before evaluating CNNs, Transformers, Vision Transformers, YOLO variants or other architectures, define the application.</p>
+<ul>
+<li>What needs to be detected, classified, predicted or recognised?</li>
+<li>Is the workload continuous or event-driven?</li>
+<li>What are the accuracy and false-positive requirements?</li>
+<li>Is real-time response essential?</li>
+<li>Does the application operate offline?</li>
+<li>What is the acceptable energy consumption per inference?</li>
+</ul>
+<p>A predictive maintenance sensor, a smart camera and an always-on voice assistant have very different requirements.</p>
+<p>The model should emerge from the workload—not the other way around.</p>
+<p><strong>2. Understand the hardware envelope</strong></p>
+<p>Evaluate the actual capabilities of the target platform:</p>
+<ul>
+<li>CPU, GPU, NPU or DSP compute capability.</li>
+<li>Available on-chip SRAM and external DRAM.</li>
+<li>Memory bandwidth and data-movement cost.</li>
+<li>Supported data types: FP32, FP16, INT8, INT4 or binary.</li>
+<li>Power budget, thermal limits and operating conditions.</li>
+<li>Availability and maturity of the software toolchain.</li>
+</ul>
+<p>One important distinction: peak TOPS is not equivalent to sustained application performance.</p>
+<p>A device may advertise impressive compute throughput, yet remain memory-bound because model weights, activations and intermediate tensors cannot be moved efficiently.</p>
+<p><strong>3. Model size is only one part of the equation</strong></p>
+<p>Parameter count is useful, but it does not tell the complete deployment story.</p>
+<p>Consider:</p>
+<ul>
+<li>Model weights and activation memory.</li>
+<li>Intermediate feature-map sizes.</li>
+<li>Operator support and execution efficiency.</li>
+<li>Memory access patterns.</li>
+<li>Kernel launch and scheduling overhead.</li>
+<li>Pre-processing and post-processing requirements.</li>
+</ul>
+<p>A smaller model can sometimes consume more energy if it causes inefficient memory movement or relies on unsupported operators.</p>
+<p>The objective should be to optimise the complete inference pipeline, not merely the model file size.</p>
+<p><strong>4. Choose compression techniques intelligently</strong></p>
+<p>Quantisation, pruning, knowledge distillation and architecture optimisation can make models edge-friendly.</p>
+<p>However, compression is not free.</p>
+<p>INT8 quantisation may reduce memory footprint and improve throughput, but accuracy can vary depending on the model, calibration dataset and hardware implementation.</p>
+<p>INT4 can offer further savings, but requires suitable operator and hardware support.</p>
+<p>Similarly, pruning may reduce theoretical operations without necessarily improving actual latency unless the hardware and runtime efficiently support sparse execution.</p>
+<p>Always measure the deployed model—not just its compressed representation.</p>
+<p><strong>5. Co-design the model and the silicon</strong></p>
+<p>This is where semiconductor engineering becomes especially important.</p>
+<p>Model architecture and hardware architecture should not be treated as independent decisions.</p>
+<p>For example:</p>
+<ul>
+<li>Depthwise convolutions may be efficient in some implementations, but not equally efficient across all accelerators.</li>
+<li>Attention mechanisms can create significant memory and bandwidth demands.</li>
+<li>Large feature maps can increase SRAM pressure.</li>
+<li>Unsupported operators may force execution back to the CPU.</li>
+<li>Data layout and tensor movement can become major performance bottlenecks.</li>
+</ul>
+<p>The right model is often the one that maps naturally onto the available hardware architecture and instruction set.</p>
+<p><strong>6. Benchmark the complete system</strong></p>
+<p>Do not stop at model accuracy or accelerator throughput.</p>
+<p>Measure:</p>
+<ul>
+<li>End-to-end latency, including pre- and post-processing.</li>
+<li>Sustained frames per second or inferences per second.</li>
+<li>Energy per inference.</li>
+<li>Peak and average memory consumption.</li>
+<li>Thermal behaviour under continuous operation.</li>
+<li>Accuracy on real-world deployment data.</li>
+<li>Performance under worst-case operating conditions.</li>
+</ul>
+<p>A model that achieves 95% accuracy in a laboratory benchmark but misses the application's latency or power target is not a successful edge deployment.</p>
+<p><strong>7. Keep the deployment lifecycle in mind</strong></p>
+<p>Edge AI is not a one-time model conversion exercise.</p>
+<p>Consider the complete lifecycle:</p>
+<p><em>Dataset → Training → Model optimisation → Quantisation → Compiler → Runtime → Hardware mapping → Profiling → Validation → Field deployment → Model updates.</em></p>
+<p>Toolchain maturity, model portability, debugging capability, security and long-term maintainability are just as important as initial benchmark performance.</p>
+<h2>A practical engineering perspective</h2>
+<p>I would approach model selection through a sequence of questions:</p>
+<ol>
+<li>What is the actual application and its accuracy requirement?</li>
+<li>What latency and energy budget can the product tolerate?</li>
+<li>What compute and memory resources are available?</li>
+<li>Which model operators are efficiently supported?</li>
+<li>What optimisation techniques preserve acceptable accuracy?</li>
+<li>Does the complete system meet the product requirements under real operating conditions?</li>
+</ol>
+<p>Ultimately, Edge AI is a multi-dimensional optimisation problem.</p>
+<p><strong>Accuracy × Latency × Power × Memory × Cost × Reliability</strong></p>
+<p>There is rarely one model that wins across every dimension.</p>
+<p>A 1-TOPS solution that delivers the required intelligence within a few milliwatts may create more product value than a 10-TOPS solution that consumes significantly more power and resources—provided both satisfy the application requirements.</p>
+<p>This is particularly relevant for always-on intelligence, battery-powered devices, industrial sensors, wearables, smart cameras and embedded AI systems.</p>
+<h2>My takeaway</h2>
+<p>The future of Edge AI will not be defined only by who builds the largest models or the most powerful accelerators.</p>
+<p>It will also be shaped by engineers who understand how to make intelligence useful, efficient, affordable and sustainable at the point of deployment.</p>
+<p><strong>Don't select the model first and then struggle to fit it into the hardware. Start with the application, understand the hardware, and co-design the model and system around the outcome.</strong></p>
+<p>That is where algorithm engineering meets semiconductor engineering—and where AI becomes a product.</p>
+    <aside class="post__note">First published in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a>, my weekly newsletter on LinkedIn. <a href="https://www.linkedin.com/pulse/how-select-right-ai-model-your-edge-hardware-swapnil-sapre-kclqc" target="_blank" rel="noopener">Read and comment on LinkedIn →</a></aside>
+    <nav class="post__pn" aria-label="More essays"><a href="skilling-for-the-real-world.html"><small>← Previous essay</small>Skilling for the Real World</a><a class="next" href="mungi-udali-akashi.html"><small>Next essay →</small>मुंगी उडाली आकाशी — When the Small Transcends the Infinite</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#essays">All essays</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

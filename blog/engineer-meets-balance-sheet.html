@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>When the Engineer Met the Balance Sheet · SwapnaLoka</title>
+<meta name="description" content="What a rigorous 2.5-year management programme taught an engineer about markets, money and people, and why every builder should learn all three.">
+<meta property="og:title" content="When the Engineer Met the Balance Sheet · SwapnaLoka">
+<meta property="og:description" content="What a rigorous 2.5-year management programme taught an engineer about markets, money and people, and why every builder should learn all three.">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/engineer-meets-balance-sheet.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/engineer-meets-balance-sheet.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> <a href="../blog.html#essays">Essays</a></p>
+    <p class="post__series">Mentoring & life · Management</p>
+    <h1>When the Engineer Met the Balance Sheet</h1>
+    <p class="post__meta">Dec 11, 2026 · 6 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p>For a long time I believed that a good product sells itself.</p>
+<p>Build the fastest chip, the cleanest firmware, the most elegant architecture, and the world will notice. It is a comforting belief for an engineer. It is also mostly wrong.</p>
+<p>I studied at IIM Bangalore in the PGSEM, a rigorous two-and-a-half-year programme in Software Enterprise Management. I took it on while working as an engineer, which meant that every idea from the classroom met the reality of my own job within days. That collision was the real education. This essay is about what it taught me, and what I now pass on to engineers I mentor.</p>
+<h2>Markets: the customer is not a specification</h2>
+<p>Engineers are trained to read specifications. A specification is precise, complete (we hope) and frozen (we wish). A market is none of these things.</p>
+<p>The first shift the programme forced on me was to see the customer as a person with a problem, a budget and alternatives, rather than as a document. A customer does not want a processor with a certain number of operations per second. They want their device to last longer on a battery, cost less to build and reach the shelf before their competitor's. The specification is only our translation of that need, and translations can be wrong.</p>
+<p>Once you see this, many engineering debates change shape. The question is no longer "Which design is technically better?" but "Which design solves the customer's problem at a price they will pay, in time for it to matter?" Sometimes the technically elegant option wins. Often it is the simpler, cheaper one that ships a quarter earlier.</p>
+<p>I now ask the engineers I mentor a simple question about any feature they are excited about: who will pay for this, and what will they stop using when they do? If they cannot answer, the feature is a hobby, not a product. Hobbies are wonderful. They just belong on weekends.</p>
+<h2>Money: cost, cash and time are design parameters</h2>
+<p>Before the programme, I knew in a vague way that companies care about money. Afterwards, I understood that money behaves like a physical quantity with its own laws, and that engineering decisions are full of financial decisions in disguise.</p>
+<p>Consider three things every hardware engineer influences without always noticing:</p>
+<ul>
+<li><strong>Unit cost.</strong> Every square millimetre of silicon, every extra board layer, every additional component adds cost to every unit you will ever ship. A small saving multiplied by volume becomes a business.</li>
+<li><strong>Cash flow.</strong> A startup does not die because it is unprofitable on paper. It dies because it runs out of cash before revenue arrives. A slipped schedule is not just late; it is expensive in a way that can end the company.</li>
+<li><strong>Time value.</strong> A product that arrives early earns more than the same product arriving late, because markets move and windows close.</li>
+</ul>
+<p>Learning to read a balance sheet, a profit-and-loss statement and a cash-flow statement did not make me an accountant. It made me a better engineer. I started to treat cost, cash and time as design parameters, alongside power, performance and area. In semiconductor work we talk constantly about PPA trade-offs. I came to see that there is a fourth letter hidden in that acronym, and it is the one the board of directors reads first.</p>
+<h2>People: organisations are systems too</h2>
+<p>The part of the programme that surprised me most was not finance or strategy. It was the study of people and organisations.</p>
+<p>Engineers like systems. We like to think in blocks, interfaces and protocols. What I learned is that an organisation is also a system, with interfaces between teams, protocols for decisions and failure modes that look a lot like the bugs we chase in hardware. Deadlocks, where two teams each wait for the other. Starvation, where one group never gets the resources it needs. Lost messages, where a decision is made in one meeting and never reaches the people who must act on it.</p>
+<p>Seeing an organisation this way made me less frustrated and more curious. When a project stalls, I no longer assume that someone is lazy or incompetent. I ask where the interface is broken. Who needs information they are not getting? Which incentives pull in opposite directions? Where is a decision waiting without an owner?</p>
+<p>The programme also taught me something softer and more important: people do not follow plans, they follow people. A leader's credibility is built slowly through fairness, clarity and keeping small promises. No management framework replaces that.</p>
+<h2>Two languages, one translator</h2>
+<p>Perhaps the most useful thing the programme gave me was bilingualism. I can now speak engineering and I can speak business, and I can translate between them.</p>
+<p>This matters more than it sounds. In many companies, engineers and business leaders talk past each other. The engineer says, "We need two more months to close timing." The business leader hears, "Engineering is slow again." What the engineer means, and cannot express in business terms, is: "If we ship now, the part may fail in the field, and a recall will cost far more than two months." The business leader, meanwhile, is thinking about a customer commitment, a funding milestone and a team's salaries.</p>
+<p>A translator in the room turns that standoff into a real decision. What is the risk, in money and reputation? What is the cost of delay? Is there a third option, such as shipping a limited version to a lead customer while the full part is finished? These are questions both sides can engage with, once someone puts them in a common language.</p>
+<p>I encourage every senior engineer I mentor to become that translator. You do not need a management degree for it, though a good one helps. You need curiosity about how the business works and the humility to accept that the people on the other side of the table are also trying to do the right thing.</p>
+<p>When a young engineer asks whether they should study management, my answer is not a simple yes or no. Instead, I suggest a few habits that capture most of the value:</p>
+<ul>
+<li><strong>Read your company's numbers.</strong> If it publishes results, read them. If it is a startup, ask how long the runway is and what the next milestone must prove.</li>
+<li><strong>Price your decisions.</strong> Before you argue for a design choice, estimate what it costs per unit and in schedule. You will be taken more seriously.</li>
+<li><strong>Meet a customer.</strong> Even one conversation with a real user changes how you see your work.</li>
+<li><strong>Study the organisation like a block diagram.</strong> Where are the interfaces? Where are decisions stuck?</li>
+<li><strong>Learn the other language.</strong> Spend time with sales, finance and operations. Ask what keeps them awake.</li>
+</ul>
+<h2>The takeaway</h2>
+<p>Engineering builds the product. Markets decide whether it matters, money decides whether it survives and people decide whether it gets built at all.</p>
+<p>The PGSEM taught me to hold all four in one head. That, more than any single technique, is what I try to pass on: be excellent at your craft, and be curious about everything around it.</p>
+    <aside class="post__note">An essay from SwapnaLoka. For new editions every week, follow <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> on LinkedIn.</aside>
+    <nav class="post__pn" aria-label="More essays"><a href="kho-kho-and-the-team-that-tags-in.html"><small>← Previous essay</small>Kho Kho and the Team That Tags In</a><a class="next" href="reusable-ip-strategy.html"><small>Next essay →</small>Creating a Reusable IP Strategy for a Product Portfolio</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#essays">All essays</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

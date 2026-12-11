@@ -115,4 +115,4 @@ node tools/render_blog_figs.js        # 2. draw their diagrams into blog/fig/*.s
 python tools/build_blog.py            # 3. rebuild the pages with the figures
 ```
 
-To publish more of the series, raise `MAX_NO` in `tools/build_blog.py`. To add a newsletter essay, add a row to `ESSAYS`. If you change the menu or footer in `index.html`, re-run the build so the blog pages pick it up.
+To publish more of the series, raise `MAX_NO` in `tools/build_blog.py`. To add an essay, drop a markdown file with front matter (title, theme, tag, summary, optional date and source) into `essays_src/` and give it card art in `ESSAY_ART`. If you change the menu or footer in `index.html`, re-run the build so the blog pages pick it up.

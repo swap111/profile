@@ -8,73 +8,178 @@
   <language>en</language>
   <item>
     <title>Safe OTA &amp; Rollback for AI Edge Devices: Designing for Recovery, Not Just Updates</title>
-    <link>https://www.linkedin.com/pulse/safe-ota-rollback-ai-edge-devices-designing-recovery-just-sapre-6o37f</link>
-    <guid isPermaLink="true">https://www.linkedin.com/pulse/safe-ota-rollback-ai-edge-devices-designing-recovery-just-sapre-6o37f</guid>
+    <link>https://swapnaloka.online/blog/safe-ota-rollback.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/safe-ota-rollback.html</guid>
     <pubDate>Fri, 11 Dec 2026 09:00:00 +0000</pubDate>
-    <description>An edge device is only as reliable as its ability to recover when an update goes wrong.</description>
+    <description>An AI edge device is only as reliable as its ability to recover when an update goes wrong.</description>
+  </item>
+  <item>
+    <title>Bring-Up Week: The Calm Discipline of First Silicon</title>
+    <link>https://swapnaloka.online/blog/bring-up-week.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/bring-up-week.html</guid>
+    <pubDate>Fri, 11 Dec 2026 09:00:00 +0000</pubDate>
+    <description>First silicon rewards preparation over heroics. How to get ready, run the first boot, triage failures and keep the team steady when parts arrive.</description>
+  </item>
+  <item>
+    <title>Karma Yoga for Engineers</title>
+    <link>https://swapnaloka.online/blog/karma-yoga-for-engineers.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/karma-yoga-for-engineers.html</guid>
+    <pubDate>Fri, 11 Dec 2026 09:00:00 +0000</pubDate>
+    <description>Doing the work fully and letting go of attachment to results: what the Gita's Karma Yoga offers engineers facing deadlines, failures and leadership.</description>
+  </item>
+  <item>
+    <title>Kho Kho and the Team That Tags In</title>
+    <link>https://swapnaloka.online/blog/kho-kho-and-the-team-that-tags-in.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/kho-kho-and-the-team-that-tags-in.html</guid>
+    <pubDate>Fri, 11 Dec 2026 09:00:00 +0000</pubDate>
+    <description>Lessons from Kho Kho and Kabaddi on the small-town grounds of Madhya Pradesh about handoffs, trust, breath and courage in a team.</description>
+  </item>
+  <item>
+    <title>When the Engineer Met the Balance Sheet</title>
+    <link>https://swapnaloka.online/blog/engineer-meets-balance-sheet.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/engineer-meets-balance-sheet.html</guid>
+    <pubDate>Fri, 11 Dec 2026 09:00:00 +0000</pubDate>
+    <description>What a rigorous 2.5-year management programme taught an engineer about markets, money and people, and why every builder should learn all three.</description>
+  </item>
+  <item>
+    <title>Laya and Latency</title>
+    <link>https://swapnaloka.online/blog/laya-and-latency.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/laya-and-latency.html</guid>
+    <pubDate>Fri, 11 Dec 2026 09:00:00 +0000</pubDate>
+    <description>What tabla and Mridangam taught a chip designer about clocks, timing margins and keeping a whole team on the same beat.</description>
+  </item>
+  <item>
+    <title>From a Working Demo to a Market-Ready Product</title>
+    <link>https://swapnaloka.online/blog/idea-to-market-ready.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/idea-to-market-ready.html</guid>
+    <pubDate>Fri, 11 Dec 2026 09:00:00 +0000</pubDate>
+    <description>The gap between a deep-tech demo and a viable, scalable, market-ready product, and a practical checklist for founders who want to cross it.</description>
+  </item>
+  <item>
+    <title>A Chip Is Only Half a Product</title>
+    <link>https://swapnaloka.online/blog/chip-is-half-a-product.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/chip-is-half-a-product.html</guid>
+    <pubDate>Fri, 11 Dec 2026 09:00:00 +0000</pubDate>
+    <description>Working silicon is a milestone, not a product. Boards, firmware, an SDK and production support are what turn a die into something customers can ship.</description>
+  </item>
+  <item>
+    <title>A Map Drawn in Railway Tickets</title>
+    <link>https://swapnaloka.online/blog/map-drawn-in-railway-tickets.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/map-drawn-in-railway-tickets.html</guid>
+    <pubDate>Fri, 11 Dec 2026 09:00:00 +0000</pubDate>
+    <description>What a childhood across many towns taught me about adapting fast, belonging anywhere and building teams that feel like home.</description>
+  </item>
+  <item>
+    <title>The Mridangam and the Beginner's Mind</title>
+    <link>https://swapnaloka.online/blog/mridangam-beginners-mind.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/mridangam-beginners-mind.html</guid>
+    <pubDate>Fri, 11 Dec 2026 09:00:00 +0000</pubDate>
+    <description>Starting the Mridangam as a working adult in Bangalore, after years of tabla, taught me how hard and how freeing it is to be a beginner again.</description>
+  </item>
+  <item>
+    <title>Skilling for the Real World</title>
+    <link>https://swapnaloka.online/blog/skilling-for-the-real-world.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/skilling-for-the-real-world.html</guid>
+    <pubDate>Fri, 11 Dec 2026 09:00:00 +0000</pubDate>
+    <description>Why graduates need production-grade skills in labs, debug, documentation and communication, and what good mentoring looks like in practice.</description>
+  </item>
+  <item>
+    <title>Ten Years of Tabla, and the Way Back to Sam</title>
+    <link>https://swapnaloka.online/blog/ten-years-of-tabla.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/ten-years-of-tabla.html</guid>
+    <pubDate>Fri, 11 Dec 2026 09:00:00 +0000</pubDate>
+    <description>What a decade of tabla across the small towns of Madhya Pradesh taught me about patience, timing and always finding my way back to sam.</description>
+  </item>
+  <item>
+    <title>Every Microwatt Is a Decision</title>
+    <link>https://swapnaloka.online/blog/every-microwatt-is-a-decision.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/every-microwatt-is-a-decision.html</guid>
+    <pubDate>Fri, 11 Dec 2026 09:00:00 +0000</pubDate>
+    <description>Ultra-low-power AI at the edge is won through always-on domains, duty cycling and less data movement. Power is a product feature, not a late fix.</description>
+  </item>
+  <item>
+    <title>Two Lines of a Ghazal</title>
+    <link>https://swapnaloka.online/blog/two-lines-of-a-ghazal.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/two-lines-of-a-ghazal.html</guid>
+    <pubDate>Fri, 11 Dec 2026 09:00:00 +0000</pubDate>
+    <description>The sher says everything in two lines. What writing ghazals as Noor has taught me about brevity in poetry, in specs and in leadership.</description>
+  </item>
+  <item>
+    <title>One Team, One Schedule</title>
+    <link>https://swapnaloka.online/blog/one-team-one-schedule.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/one-team-one-schedule.html</guid>
+    <pubDate>Fri, 11 Dec 2026 09:00:00 +0000</pubDate>
+    <description>Hardware, firmware and system software ship faster as one team with one schedule. How to break the habit of throwing work over the wall.</description>
+  </item>
+  <item>
+    <title>From Tape-Out to Production: The Quiet Journey</title>
+    <link>https://swapnaloka.online/blog/tape-out-to-production.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/tape-out-to-production.html</guid>
+    <pubDate>Fri, 11 Dec 2026 09:00:00 +0000</pubDate>
+    <description>After tape-out comes the less glamorous work that makes a chip a product: test, yield, characterisation, qualification and steady volume on the factory floor.</description>
   </item>
   <item>
     <title>Creating a Reusable IP Strategy for a Product Portfolio</title>
-    <link>https://www.linkedin.com/pulse/creating-reusable-ip-strategy-product-portfolio-swapnil-sapre-enq2f</link>
-    <guid isPermaLink="true">https://www.linkedin.com/pulse/creating-reusable-ip-strategy-product-portfolio-swapnil-sapre-enq2f</guid>
+    <link>https://swapnaloka.online/blog/reusable-ip-strategy.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/reusable-ip-strategy.html</guid>
     <pubDate>Tue, 08 Dec 2026 09:00:00 +0000</pubDate>
-    <description>One of the costliest mistakes is solving the same engineering problem again in every product. Turning silicon blocks into strategic assets.</description>
+    <description>In semiconductor product development, one of the most expensive mistakes is solving the same engineering problem multiple times across different products.</description>
   </item>
   <item>
     <title>The Trinity of Existence: Equilibrium, Uncertainty and the Wisdom of the Infinite</title>
-    <link>https://www.linkedin.com/pulse/trinity-existence-equilibrium-uncertainty-wisdom-infinite-sapre-yashf</link>
-    <guid isPermaLink="true">https://www.linkedin.com/pulse/trinity-existence-equilibrium-uncertainty-wisdom-infinite-sapre-yashf</guid>
+    <link>https://swapnaloka.online/blog/trinity-of-existence.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/trinity-of-existence.html</guid>
     <pubDate>Fri, 04 Dec 2026 09:00:00 +0000</pubDate>
-    <description>Looking at existence through science, philosophy and a third, wiser lens.</description>
+    <description>A fascinating thought emerges when we look at existence through three different lenses: science, philosophy and spirituality.</description>
   </item>
   <item>
-    <title>Two Birds, One Tree: The Wisdom of Being Both the Doer and the Observer</title>
-    <link>https://www.linkedin.com/pulse/two-birds-one-tree-wisdom-being-both-doer-observer-swapnil-sapre-km7rf</link>
-    <guid isPermaLink="true">https://www.linkedin.com/pulse/two-birds-one-tree-wisdom-being-both-doer-observer-swapnil-sapre-km7rf</guid>
+    <title>TWO BIRDS, ONE TREE: The Wisdom of Being Both the Doer and the Observer</title>
+    <link>https://swapnaloka.online/blog/two-birds-one-tree.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/two-birds-one-tree.html</guid>
     <pubDate>Fri, 27 Nov 2026 09:00:00 +0000</pubDate>
-    <description>An image from Indian philosophy, two birds on one tree, read as a guide to working and watching at once.</description>
+    <description>There is a profound metaphor in Indian philosophy: Two birds, sitting on the same tree.</description>
   </item>
   <item>
-    <title>मुंगी उडाली आकाशी: When the Small Transcends the Infinite</title>
-    <link>https://www.linkedin.com/pulse/%E0%A4%AE%E0%A4%97-%E0%A4%89%E0%A4%A1%E0%A4%B2-%E0%A4%86%E0%A4%95%E0%A4%B6-when-small-transcends-infinite-swapnil-sapre-qerzc</link>
-    <guid isPermaLink="true">https://www.linkedin.com/pulse/%E0%A4%AE%E0%A4%97-%E0%A4%89%E0%A4%A1%E0%A4%B2-%E0%A4%86%E0%A4%95%E0%A4%B6-when-small-transcends-infinite-swapnil-sapre-qerzc</guid>
+    <title>मुंगी उडाली आकाशी — When the Small Transcends the Infinite</title>
+    <link>https://swapnaloka.online/blog/mungi-udali-akashi.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/mungi-udali-akashi.html</guid>
     <pubDate>Fri, 20 Nov 2026 09:00:00 +0000</pubDate>
-    <description>Sant Muktabai's abhang about the ant that flew to the sky, read as a lesson in capability and wisdom.</description>
+    <description>There is a profound thought hidden in Sant Muktabai’s extraordinary composition/abhang, “Mungi Udali Akashi.”</description>
   </item>
   <item>
     <title>How to Select the Right AI Model for Your Edge Hardware</title>
-    <link>https://www.linkedin.com/pulse/how-select-right-ai-model-your-edge-hardware-swapnil-sapre-kclqc</link>
-    <guid isPermaLink="true">https://www.linkedin.com/pulse/how-select-right-ai-model-your-edge-hardware-swapnil-sapre-kclqc</guid>
+    <link>https://swapnaloka.online/blog/select-ai-model-edge.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/select-ai-model-edge.html</guid>
     <pubDate>Wed, 18 Nov 2026 09:00:00 +0000</pubDate>
-    <description>The smartest model is not always the best one for your hardware: start from the application and the silicon, not the benchmark.</description>
+    <description>The smartest AI model is not always the best model for your hardware.</description>
   </item>
   <item>
     <title>SDK-First Thinking: Building Developer-Friendly AI Platforms</title>
-    <link>https://www.linkedin.com/pulse/sdk-first-thinking-building-developer-friendly-ai-platforms-sapre-rt2mc</link>
-    <guid isPermaLink="true">https://www.linkedin.com/pulse/sdk-first-thinking-building-developer-friendly-ai-platforms-sapre-rt2mc</guid>
+    <link>https://swapnaloka.online/blog/sdk-first-thinking.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/sdk-first-thinking.html</guid>
     <pubDate>Mon, 16 Nov 2026 09:00:00 +0000</pubDate>
-    <description>An AI platform is worth what developers can ship with it. Why the SDK decides adoption.</description>
+    <description>The AI industry has spent considerable time competing on model parameters, benchmark scores, inference speed, context windows and GPU utilization.</description>
   </item>
   <item>
     <title>When Presence Becomes Priority, Life Slows Down Beautifully</title>
-    <link>https://www.linkedin.com/pulse/when-presence-becomes-priority-life-slows-down-swapnil-sapre-ey8fc</link>
-    <guid isPermaLink="true">https://www.linkedin.com/pulse/when-presence-becomes-priority-life-slows-down-swapnil-sapre-ey8fc</guid>
+    <link>https://swapnaloka.online/blog/presence-becomes-priority.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/presence-becomes-priority.html</guid>
     <pubDate>Wed, 11 Nov 2026 09:00:00 +0000</pubDate>
-    <description>It begins on an evening in my music class.</description>
+    <description>Sir, why do you ask us to close our eyes before we begin singing?</description>
   </item>
   <item>
     <title>The Purpose of Engineering: A Conversation Between a Student and a Mentor</title>
-    <link>https://www.linkedin.com/pulse/purpose-engineering-conversation-between-student-mentor-swapnil-sapre-ncz2c</link>
-    <guid isPermaLink="true">https://www.linkedin.com/pulse/purpose-engineering-conversation-between-student-mentor-swapnil-sapre-ncz2c</guid>
+    <link>https://swapnaloka.online/blog/purpose-of-engineering.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/purpose-of-engineering.html</guid>
     <pubDate>Thu, 05 Nov 2026 09:00:00 +0000</pubDate>
-    <description>A student asks whether technology is making life better or just more complicated. A mentor answers, through physics, AI and chip design.</description>
+    <description>Sir, we are learning physics, quantum mechanics, AI, semiconductor design, robotics and increasingly complex technologies.</description>
   </item>
   <item>
     <title>Power–Performance–Area (PPA) Tradeoffs in Edge AI Chips: Where Architecture Becomes a Product Decision</title>
-    <link>https://www.linkedin.com/pulse/powerperformancearea-ppa-tradeoffs-edge-ai-chips-where-swapnil-sapre-94nbc</link>
-    <guid isPermaLink="true">https://www.linkedin.com/pulse/powerperformancearea-ppa-tradeoffs-edge-ai-chips-where-swapnil-sapre-94nbc</guid>
+    <link>https://swapnaloka.online/blog/ppa-tradeoffs-edge-ai.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/ppa-tradeoffs-edge-ai.html</guid>
     <pubDate>Thu, 22 Oct 2026 09:00:00 +0000</pubDate>
-    <description>Edge AI is sold in TOPS, latency and accuracy. PPA is where architecture turns into a product decision.</description>
+    <description>Edge AI is often described in terms of TOPS, latency and model accuracy.</description>
   </item>
   <item>
     <title>#1 How We Brought Up a Custom RISC-V SoC with Directed Tests</title>

@@ -6,7 +6,7 @@
    series "Sweat To Register To Reality" are cleaned (internal Source Notes, the LinkedIn caption
    and private cross-links removed) and saved as Markdown in blog_src/.
 2. blog_src/*.md -> blog/<nn>-<slug>.html (one page per article, Mermaid diagrams drawn in the browser).
-3. blog.html: newsletter essays (The Swapnaloka, links to LinkedIn), the series index. 4. feed.xml (RSS), sitemap.xml, robots.txt.
+3. blog.html: essays (essays_src/*.md, hosted in full), the series index. 4. feed.xml (RSS), sitemap.xml, robots.txt.
 
 Shared chrome (head assets, menu, footer) is copied from index.html, so menu changes there flow through.
 """
@@ -26,52 +26,83 @@ SERIES = 'Sweat To Register To Reality'
 NEWSLETTER_URL = 'https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648'
 MAX_NO = 41
 
-# ---------------------------------------------------------------- newsletter essays (link out to LinkedIn)
-ESSAYS = [
-    ('Dec 11, 2026', 'Edge AI · Reliability', 'ota',
-     'Safe OTA &amp; Rollback for AI Edge Devices: Designing for Recovery, Not Just Updates',
-     'An edge device is only as reliable as its ability to recover when an update goes wrong.',
-     'https://www.linkedin.com/pulse/safe-ota-rollback-ai-edge-devices-designing-recovery-just-sapre-6o37f'),
-    ('Dec 8, 2026', 'Silicon strategy', 'ip',
-     'Creating a Reusable IP Strategy for a Product Portfolio',
-     'One of the costliest mistakes is solving the same engineering problem again in every product. Turning silicon blocks into strategic assets.',
-     'https://www.linkedin.com/pulse/creating-reusable-ip-strategy-product-portfolio-swapnil-sapre-enq2f'),
-    ('Dec 4, 2026', 'Wisdom &amp; science', 'dharma',
-     'The Trinity of Existence: Equilibrium, Uncertainty and the Wisdom of the Infinite',
-     'Looking at existence through science, philosophy and a third, wiser lens.',
-     'https://www.linkedin.com/pulse/trinity-existence-equilibrium-uncertainty-wisdom-infinite-sapre-yashf'),
-    ('Nov 27, 2026', 'Wisdom &amp; leadership', 'dharma',
-     'Two Birds, One Tree: The Wisdom of Being Both the Doer and the Observer',
-     'An image from Indian philosophy, two birds on one tree, read as a guide to working and watching at once.',
-     'https://www.linkedin.com/pulse/two-birds-one-tree-wisdom-being-both-doer-observer-swapnil-sapre-km7rf'),
-    ('Nov 20, 2026', 'Wisdom &amp; technology', 'dharma',
-     '<span lang="mr">मुंगी उडाली आकाशी</span>: When the Small Transcends the Infinite',
-     "Sant Muktabai's abhang about the ant that flew to the sky, read as a lesson in capability and wisdom.",
-     'https://www.linkedin.com/pulse/%E0%A4%AE%E0%A4%97-%E0%A4%89%E0%A4%A1%E0%A4%B2-%E0%A4%86%E0%A4%95%E0%A4%B6-when-small-transcends-infinite-swapnil-sapre-qerzc'),
-    ('Nov 18, 2026', 'Edge AI', 'ai',
-     'How to Select the Right AI Model for Your Edge Hardware',
-     'The smartest model is not always the best one for your hardware: start from the application and the silicon, not the benchmark.',
-     'https://www.linkedin.com/pulse/how-select-right-ai-model-your-edge-hardware-swapnil-sapre-kclqc'),
-    ('Nov 16, 2026', 'AI platforms', 'sdk',
-     'SDK-First Thinking: Building Developer-Friendly AI Platforms',
-     'An AI platform is worth what developers can ship with it. Why the SDK decides adoption.',
-     'https://www.linkedin.com/pulse/sdk-first-thinking-building-developer-friendly-ai-platforms-sapre-rt2mc'),
-    ('Nov 11, 2026', 'Life &amp; music', 'music',
-     'When Presence Becomes Priority, Life Slows Down Beautifully',
-     'It begins on an evening in my music class.',
-     'https://www.linkedin.com/pulse/when-presence-becomes-priority-life-slows-down-swapnil-sapre-ey8fc'),
-    ('Nov 5, 2026', 'Mentoring', 'mentor',
-     'The Purpose of Engineering: A Conversation Between a Student and a Mentor',
-     'A student asks whether technology is making life better or just more complicated. A mentor answers, through physics, AI and chip design.',
-     'https://www.linkedin.com/pulse/purpose-engineering-conversation-between-student-mentor-swapnil-sapre-ncz2c'),
-    ('Oct 22, 2026', 'Edge AI silicon', 'ppa',
-     'Power–Performance–Area (PPA) Tradeoffs in Edge AI Chips: Where Architecture Becomes a Product Decision',
-     'Edge AI is sold in TOPS, latency and accuracy. PPA is where architecture turns into a product decision.',
-     'https://www.linkedin.com/pulse/powerperformancearea-ppa-tradeoffs-edge-ai-chips-where-swapnil-sapre-94nbc'),
-]
-ART = {'ota': '&#x21bb; OTA', 'ip': 'IP', 'dharma': '&#x0950;', 'ai': 'Edge&nbsp;AI', 'sdk': '{ SDK }',
-       'music': '&#x266B;', 'mentor': '?&nbsp;&#x2192;&nbsp;!', 'ppa': 'P·P·A'}
+# ---------------------------------------------------------------- essays (hosted in full; essays_src/*.md)
+ESSAY_SRC = ROOT / 'essays_src'
+NEW_ESSAY_DATE = '2026-12-11'          # date shown for essays first published on this site
+THEMES = [('silicon', 'Silicon & systems'), ('wisdom', 'Wisdom'), ('music', 'Music & arts'), ('mentoring', 'Mentoring & life')]
+# card art: (css variant, text)
+ESSAY_ART = {
+    'safe-ota-rollback': ('ota', '&#x21bb; OTA'),
+    'reusable-ip-strategy': ('ip', 'IP'),
+    'trinity-of-existence': ('dharma', '&#x0950;'),
+    'two-birds-one-tree': ('dharma', '&#x0950;'),
+    'mungi-udali-akashi': ('dharma', '&#x0950;'),
+    'select-ai-model-edge': ('ai', 'Edge&nbsp;AI'),
+    'sdk-first-thinking': ('sdk', '{ SDK }'),
+    'presence-becomes-priority': ('music', '&#x266B;'),
+    'purpose-of-engineering': ('mentor', '?&nbsp;&#x2192;&nbsp;!'),
+    'ppa-tradeoffs-edge-ai': ('ppa', 'P·P·A'),
+    'ten-years-of-tabla': ('music', '<span lang="hi">धिं&nbsp;धा</span>'),
+    'mridangam-beginners-mind': ('dharma', '<span lang="hi">त&nbsp;कि&nbsp;ट</span>'),
+    'laya-and-latency': ('ai', 'Laya&nbsp;·&nbsp;Clock'),
+    'two-lines-of-a-ghazal': ('music', '<span lang="hi">नूर</span>'),
+    'kho-kho-and-the-team-that-tags-in': ('dharma', '<span lang="hi">खो!</span>'),
+    'chip-is-half-a-product': ('ip', 'Chip&nbsp;&#x2192;&nbsp;System'),
+    'every-microwatt-is-a-decision': ('ota', '&#xB5;W'),
+    'bring-up-week': ('sdk', 'boot&gt;_'),
+    'tape-out-to-production': ('ppa', 'GDS&nbsp;&#x2192;&nbsp;Fab'),
+    'one-team-one-schedule': ('ai', 'HW&nbsp;+&nbsp;FW&nbsp;+&nbsp;SW'),
+    'map-drawn-in-railway-tickets': ('mentor', 'JBP&nbsp;&#x2192;&nbsp;BLR'),
+    'engineer-meets-balance-sheet': ('ip', '&#x20B9;&nbsp;+&nbsp;&#x3A3;'),
+    'idea-to-market-ready': ('mentor', 'Idea&nbsp;&#x2192;&nbsp;Product'),
+    'skilling-for-the-real-world': ('ota', 'Lab&nbsp;&#x2192;&nbsp;Floor'),
+    'karma-yoga-for-engineers': ('dharma', '<span lang="sa">कर्म</span>'),
+}
 
+
+def load_essays():
+    """Read essays_src/*.md (front matter + markdown) and order them so the themes interleave."""
+    out = []
+    for p in sorted(ESSAY_SRC.glob('*.md')):
+        t = p.read_text(encoding='utf-8').replace('\r\n', '\n')
+        m = re.match(r'---\n(.*?)\n---\n(.*)', t, re.S)
+        if not m:
+            print(f'skip {p.name}: no front matter')
+            continue
+        meta = {}
+        for line in m.group(1).splitlines():
+            if ':' in line:
+                k, v = line.split(':', 1)
+                meta[k.strip()] = v.strip().strip('"')
+        body = re.sub(r'^#\s+.*\n', '', m.group(2).lstrip(), count=1)        # no H1 duplicate of the title
+        body = re.sub(r'(\n\s*(#[\w-]+[ \t]*)+)+\s*$', '\n', body.rstrip() + '\n').rstrip() + '\n'   # trailing LinkedIn hashtags
+        words = len(re.findall(r'\w+', body))
+        out.append({'slug': p.stem, 'title': meta.get('title', p.stem), 'theme': meta.get('theme', 'wisdom'),
+                    'tag': meta.get('tag', ''), 'summary': meta.get('summary', ''), 'source': meta.get('source', ''),
+                    'date': meta.get('date') or NEW_ESSAY_DATE, 'body': body, 'mins': max(3, round(words / 210))})
+    by = {k: sorted([e for e in out if e['theme'] == k], key=lambda e: (e['source'] == '', e['date']), reverse=False)
+          for k, _ in THEMES}
+    for k in by:   # alternate newsletter essays (newest first) with the site essays
+        nl = sorted([e for e in by[k] if e['source']], key=lambda e: e['date'], reverse=True)
+        site = [e for e in by[k] if not e['source']]
+        mixed = []
+        while nl or site:
+            for src in (nl, site):
+                if src:
+                    mixed.append(src.pop(0))
+        by[k] = mixed
+    order = []
+    while any(by.values()):
+        for k, _ in THEMES:
+            if by[k]:
+                order.append(by[k].pop(0))
+    return order
+
+
+def nice_date(iso):
+    from datetime import date
+    d = date.fromisoformat(iso)
+    return f'{d.strftime("%b")} {d.day}, {d.year}'
 
 
 # ---------------------------------------------------------------- step 1: clean sources
@@ -265,17 +296,71 @@ def build_articles():
     return arts
 
 
+# ---------------------------------------------------------------- step 2b: essay pages
+def build_essays():
+    essays = load_essays()
+    labels = dict(THEMES)
+    for i, e in enumerate(essays):
+        prev = essays[i - 1] if i > 0 else None
+        nxt = essays[i + 1] if i + 1 < len(essays) else None
+        pn = '<nav class="post__pn" aria-label="More essays">'
+        pn += f'<a href="{prev["slug"]}.html"><small>← Previous essay</small>{plain_title(prev["title"])}</a>' if prev else '<span></span>'
+        pn += f'<a class="next" href="{nxt["slug"]}.html"><small>Next essay →</small>{plain_title(nxt["title"])}</a>' if nxt else '<span></span>'
+        pn += '</nav>'
+        if e['source']:
+            note = (f'First published in <a href="{NEWSLETTER_URL}" target="_blank" rel="noopener">The Swapnaloka</a>, my weekly '
+                    f'newsletter on LinkedIn. <a href="{e["source"]}" target="_blank" rel="noopener">Read and comment on LinkedIn →</a>')
+        else:
+            note = (f'An essay from SwapnaLoka. For new editions every week, follow '
+                    f'<a href="{NEWSLETTER_URL}" target="_blank" rel="noopener">The Swapnaloka</a> on LinkedIn.')
+        body = f'''<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> <a href="../blog.html#essays">Essays</a></p>
+    <p class="post__series">{labels.get(e['theme'], 'Essay')} · {e['tag']}</p>
+    <h1>{plain_title(e['title'])}</h1>
+    <p class="post__meta">{nice_date(e['date'])} · {e['mins']} min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+{render(e['body'], 'essay-' + e['slug'])}
+    <aside class="post__note">{note}</aside>
+    {pn}
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#essays">All essays</a></p>
+  </article>
+</section>'''
+        page(BLOG_OUT / f'{e["slug"]}.html', f'{plain_title(e["title"])} · SwapnaLoka', html.escape(e['summary'], quote=True),
+             body, prefix='../')
+    print(f'built {len(essays)} essay pages')
+    return essays
+
+
+def plain_title(t):
+    return html.escape(html.unescape(re.sub(r'<[^>]+>', '', t)), quote=False)
+
+
 # ---------------------------------------------------------------- step 3: blog index
-def build_index(arts):
-    essays = '\n'.join(f'''      <a class="article" href="{u}" target="_blank" rel="noopener">
-        <span class="article__art article__art--{k}" aria-hidden="true"><span>{ART[k]}</span></span>
+def essay_card(e):
+    k, art = ESSAY_ART.get(e['slug'], {'silicon': ('ai', 'Silicon'), 'music': ('music', '&#x266B;'),
+                                       'mentoring': ('mentor', '&#x2192;')}.get(e['theme'], ('dharma', '&#x0950;')))
+    where = 'Newsletter · ' if e['source'] else ''
+    return f'''      <a class="article" href="blog/{e['slug']}.html" data-c="{e['theme']}">
+        <span class="article__art article__art--{k}" aria-hidden="true"><span>{art}</span></span>
         <div class="article__body">
-          <span class="card__tag">{tag} · {d}</span>
-          <h4>{t}</h4>
-          <p>{s}</p>
-          <span class="card__link">Read on LinkedIn →</span>
+          <span class="card__tag">{html.escape(e['tag'])} · {e['mins']} min</span>
+          <h4>{plain_title(e['title'])}</h4>
+          <p>{html.escape(e['summary'])}</p>
+          <span class="card__link">{where}Read the essay →</span>
         </div>
-      </a>''' for d, tag, k, t, s, u in ESSAYS)
+      </a>'''
+
+
+def build_index(arts, essay_list):
+    essays = '\n'.join(essay_card(e) for e in essay_list)
+    themes_present = {e['theme'] for e in essay_list}
+    echips = '<button class="on" data-f="all">All</button>' + ''.join(
+        f'<button data-f="{k}">{html.escape(v)}</button>' for k, v in THEMES if k in themes_present)
     present = {group(a.get('category')) for a in arts}
     groups = [g for g, _ in GROUPS if g in present] + (['Engineering'] if 'Engineering' in present else [])
     chips = '<button class="on" data-f="all">All</button>' + ''.join(
@@ -291,16 +376,17 @@ def build_index(arts):
   <div class="wrap">
     <p class="pagehead__crumb"><a href="index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> Blog</p>
     <h1>The Swapnaloka · Blog</h1>
-    <p class="pagehead__lead">Essays from my weekly LinkedIn newsletter, and the full engineering series <em>{SERIES}</em>: {len(arts)} long-form articles on bringing up silicon, with diagrams.</p>
-    <p class="pagehead__cta"><a class="btn" href="{NEWSLETTER_URL}" target="_blank" rel="noopener">Subscribe on LinkedIn</a> <a class="btn btn--ghost" href="#series">Read the series</a></p>
+    <p class="pagehead__lead">{len(essay_list)} essays on chips and systems, music, wisdom and mentoring, and the full engineering series <em>{SERIES}</em>: {len(arts)} long-form articles on bringing up silicon, with diagrams. All of it here in full.</p>
+    <p class="pagehead__cta"><a class="btn" href="#essays">Read the essays</a> <a class="btn btn--ghost" href="#series">Read the series</a> <a class="btn btn--ghost" href="{NEWSLETTER_URL}" target="_blank" rel="noopener">Subscribe on LinkedIn</a></p>
   </div>
 </section>
 
-<section id="newsletter" class="section">
+<section id="essays" class="section">
   <div class="wrap">
-    <p class="eyebrow">The Swapnaloka · weekly newsletter</p>
-    <h2>Essays on technology, leadership and wisdom</h2>
-    <p class="section__lead">Edge AI, silicon strategy and engineering leadership, side by side with Dharma, music and the verses of the saints. Each essay opens on LinkedIn.</p>
+    <p class="eyebrow">Essays · {len(essay_list)}</p>
+    <h2>Essays on silicon, rhythm and wisdom</h2>
+    <p class="section__lead">Edge AI, silicon strategy and engineering leadership, side by side with tabla and Mridangam, the ghazal, Dharma and the verses of the saints. Essays marked <em>Newsletter</em> first appeared in The Swapnaloka on LinkedIn.</p>
+    <div class="vfilter vfilter--light" role="group" aria-label="Filter essays by theme">{echips}</div>
     <div class="articles">
 {essays}
     </div>
@@ -334,7 +420,7 @@ def build_index(arts):
   </div>
 </section>'''
     page(ROOT / 'blog.html', 'Blog · SwapnaLoka · Swapnil Sapre',
-         f'The Swapnaloka newsletter essays and the {len(arts)}-article engineering series {SERIES} by Swapnil Sapre: SoC bring-up, verification, edge AI and leadership.',
+         f'{len(essay_list)} essays on silicon, music, wisdom and mentoring, and the {len(arts)}-article engineering series {SERIES} by Swapnil Sapre.',
          body, prefix='', current='blog.html',
          extra_head=f'<link rel="alternate" type="application/rss+xml" title="SwapnaLoka Blog" href="{SITE}feed.xml">\n')
     print('built blog.html')
@@ -345,13 +431,13 @@ def esc(t):
     return html.escape(html.unescape(re.sub(r'<[^>]+>', '', t)), quote=False)
 
 
-def build_meta(arts):
+def build_meta(arts, essay_list):
     from datetime import datetime, timezone
     from email.utils import format_datetime
     items = []
-    for d, _tag, _k, t, s, u in ESSAYS:
-        dt = datetime.strptime(d, '%b %d, %Y').replace(hour=9, tzinfo=timezone.utc)
-        items.append((dt, esc(t), u, esc(s)))
+    for e in sorted(essay_list, key=lambda e: e['date'], reverse=True):
+        dt = datetime.fromisoformat(e['date']).replace(hour=9, tzinfo=timezone.utc)
+        items.append((dt, esc(e['title']), f'{SITE}blog/{e["slug"]}.html', esc(e['summary'])))
     for a in arts:   # series pages carry no date of their own
         items.append((None, f'#{a["no"]} {esc(a["title"])}', f'{SITE}blog/{a["slug"]}.html', esc(plain(a['hook']))))
     rss = ''
@@ -366,7 +452,7 @@ def build_meta(arts):
         f'  <description>The Swapnaloka newsletter essays and the engineering series {SERIES}.</description>\n'
         f'  <language>en</language>\n{rss}</channel>\n</rss>\n', encoding='utf-8')
     pages = ['', 'silicon.html', 'advisory.html', 'ventures.html', 'writing.html', 'blog.html', 'music.html']
-    pages += [f'blog/{a["slug"]}.html' for a in arts]
+    pages += [f'blog/{e["slug"]}.html' for e in essay_list] + [f'blog/{a["slug"]}.html' for a in arts]
     urls = ''.join(f'  <url><loc>{SITE}{p}</loc></url>\n' for p in pages)
     (ROOT / 'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n'
                                       f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{urls}</urlset>\n', encoding='utf-8')
@@ -382,5 +468,6 @@ if __name__ == '__main__':
     else:
         print(f'{src} not found: building from existing {BLOG_SRC}')
     arts = build_articles()
-    build_index(arts)
-    build_meta(arts)
+    essay_list = build_essays()
+    build_index(arts, essay_list)
+    build_meta(arts, essay_list)

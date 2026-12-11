@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From Tape-Out to Production: The Quiet Journey · SwapnaLoka</title>
+<meta name="description" content="After tape-out comes the less glamorous work that makes a chip a product: test, yield, characterisation, qualification and steady volume on the factory floor.">
+<meta property="og:title" content="From Tape-Out to Production: The Quiet Journey · SwapnaLoka">
+<meta property="og:description" content="After tape-out comes the less glamorous work that makes a chip a product: test, yield, characterisation, qualification and steady volume on the factory floor.">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/tape-out-to-production.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/tape-out-to-production.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> <a href="../blog.html#essays">Essays</a></p>
+    <p class="post__series">Silicon & systems · Silicon · Manufacturing</p>
+    <h1>From Tape-Out to Production: The Quiet Journey</h1>
+    <p class="post__meta">Dec 11, 2026 · 5 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p>Tape-out gets the cake. The database goes to the foundry, the team gathers, someone gives a short speech, and there is a feeling that the hard part is done.</p>
+<p>I understand the feeling, and I have shared it many times. But after more than two decades in this industry, including years close to high-volume manufacturing, I see tape-out differently now. It is the end of design and the start of a long, quiet journey that most people outside the industry never hear about. That journey decides whether the chip becomes a product customers can rely on, at a cost the business can live with.</p>
+<h2>The path a wafer takes</h2>
+<p>Once the design is released, the foundry turns it into masks and starts processing wafers. Depending on the process and the number of layers, this takes from several weeks to a few months. Many teams ask the foundry to run some wafers at deliberately skewed process corners, sometimes called a corner or split lot, so they can see how the design behaves when transistors come out faster or slower than typical.</p>
+<p>When wafers come out of the fab, each die is tested while still on the wafer. This step is called wafer sort or probe. A probe card touches the pads of each die, and a tester runs a test program that checks basic function, measures currents and screens out failing dies. The result is a wafer map: a picture of which dies passed and which failed, and why.</p>
+<p>The good dies are then sent to an assembly and test partner, often called an OSAT. The wafer is thinned and diced, good dies are placed into packages, and the packaged parts go through final test on a tester and handler. Only parts that pass final test, are marked and packed, and pass outgoing inspection, reach a customer.</p>
+<p>Every one of those steps needs engineering: test programs, probe cards, load boards, sockets, package design, and the data systems that tie them together.</p>
+<h2>Test is a design problem</h2>
+<p>The most expensive lesson in manufacturing is learned when test is treated as an afterthought.</p>
+<p>A chip that is hard to test is expensive to produce. Tester time is paid by the second, and at volume a few extra seconds per part matter. A chip that cannot be tested thoroughly lets defective parts escape to customers. Both problems are decided mostly during design, not on the test floor.</p>
+<p>That is why design-for-test belongs in the architecture. Scan chains and compression for logic, built-in self-test for memories, repair capability for large memories, observable test modes for analog blocks, and access to internal clocks and voltages all make production test faster and more complete. Trim and fuse schemes let each part be calibrated, for example to centre a reference voltage or an oscillator frequency, and the unique identifier fused into each die lets you trace any part back to its wafer and position.</p>
+<p>A useful practice is to plan the test flow during design reviews: what is tested at wafer sort, what at final test, what is covered by on-chip self-test, and roughly how long each step takes. If nobody can answer, the test cost of the product is still unknown.</p>
+<h2>Yield and characterisation</h2>
+<p>Early yields are rarely what the business plan assumed. This is normal. Yield improvement is a discipline of its own, and it runs on data.</p>
+<p>The usual starting point is a Pareto of failing bins: which tests fail most often? Then you look at wafer maps for patterns. Failures clustered at the wafer edge suggest a process issue. Failures that follow a regular pattern may point to the probe card or the test setup. Failures spread evenly and tied to one test may indicate a design margin problem or a test limit that is too tight.</p>
+<p>Characterisation runs alongside this work. Parts from different process corners are tested across voltage and temperature to understand the real operating window. Shmoo plots show where each function passes and fails as two parameters change. The results tell you whether datasheet limits are achievable, how much guardband the production test needs, and whether test limits can be relaxed safely to recover yield or must be tightened to protect quality.</p>
+<p>The goal is a test program that is both strict and fair: it rejects parts that would fail in the field and keeps parts that are good. Getting that balance right is how yield and quality improve together instead of trading against each other.</p>
+<h2>Qualification: proving it will last</h2>
+<p>A part that works on the bench today must keep working for years in the customer's product. Qualification is how you show that, before volume shipments.</p>
+<p>For most commercial and industrial chips, qualification follows industry standards, commonly JEDEC methods, and automotive parts follow the stricter AEC-Q100 flow. The typical tests include high-temperature operating life to accelerate wear-out, temperature cycling to stress the package and its connections, humidity and bias testing, moisture sensitivity preconditioning, and checks for electrostatic discharge and latch-up. Sample sizes, durations and pass criteria are defined by the standard and agreed with customers where needed.</p>
+<p>Qualification takes time, often months, and it needs parts from production-representative material. That makes it a scheduling item that belongs in the plan from day one, not something to start once the first customer asks for a report.</p>
+<h2>Life on the factory floor</h2>
+<p>Once a product is released to volume, the work shifts from discovery to control.</p>
+<p>Every lot produces data. Yields, bin distributions, parametric trends and test times are watched for drift. Statistical limits flag outliers, so a part that technically passes but behaves very differently from its neighbours can be screened out. Returned parts from the field go through failure analysis, and the findings feed back into test programs and sometimes into the next design.</p>
+<p>Cost reduction continues too: shorter test times, multi-site testing, better yields, cheaper packaging options where the reliability data supports them. Any change to the process, materials, sites or test flow is managed formally and communicated to customers through change notifications.</p>
+<p>This is not glamorous work. It is steady, careful and data-driven. But it is where the business earns its margin and its reputation.</p>
+<h2>Takeaway</h2>
+<p>The journey from tape-out to production is long, and most of it happens out of sight. Test, yield, characterisation, qualification and factory control are what turn a working design into a dependable product.</p>
+<p>If you are designing a chip today, involve test and production engineers in your earliest reviews. Ask how each feature will be tested, how long it will take, and how you will know it will last. The answers will shape your design for the better, and your tape-out celebration will mark a beginning you are ready for.</p>
+    <aside class="post__note">An essay from SwapnaLoka. For new editions every week, follow <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> on LinkedIn.</aside>
+    <nav class="post__pn" aria-label="More essays"><a href="ppa-tradeoffs-edge-ai.html"><small>← Previous essay</small>Power–Performance–Area (PPA) Tradeoffs in Edge AI Chips: Where Architecture Becomes a Product Decision</a><span></span></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#essays">All essays</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

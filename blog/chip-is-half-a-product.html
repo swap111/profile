@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A Chip Is Only Half a Product · SwapnaLoka</title>
+<meta name="description" content="Working silicon is a milestone, not a product. Boards, firmware, an SDK and production support are what turn a die into something customers can ship.">
+<meta property="og:title" content="A Chip Is Only Half a Product · SwapnaLoka">
+<meta property="og:description" content="Working silicon is a milestone, not a product. Boards, firmware, an SDK and production support are what turn a die into something customers can ship.">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/chip-is-half-a-product.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/chip-is-half-a-product.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> <a href="../blog.html#essays">Essays</a></p>
+    <p class="post__series">Silicon & systems · Silicon · Systems</p>
+    <h1>A Chip Is Only Half a Product</h1>
+    <p class="post__meta">Dec 11, 2026 · 5 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p>There is a moment every chip team knows. The first parts come back, the clocks lock, the processor fetches its first instruction, and somebody prints a line on a serial console. People clap. Somebody takes a photo of the screen.</p>
+<p>It is a real achievement and it deserves the celebration. But I have learned to treat that moment as the halfway mark, not the finish line. A working die is a necessary condition for a product. It is nowhere near a sufficient one.</p>
+<p>For more than two decades I have worked across chip design, architecture, embedded systems, product engineering and manufacturing. Today I lead chip and systems engineering at an AI processor company, which means my teams own the whole path: the chip, the boards it sits on, the software that makes it useful, and the production flow that makes it repeatable. That breadth has taught me one lesson above all others. Customers do not buy silicon. They buy a working system they can put into their own product, on their own schedule, with confidence.</p>
+<h2>What the customer actually receives</h2>
+<p>Picture a product engineer at a company that wants to add on-device AI to a sensor. They have read your datasheet and they are interested. What do they need before they can commit?</p>
+<p>They need an evaluation board that powers up the first time, with clear documentation of every jumper and connector. They need a reference design they can copy: schematic, layout guidelines, a bill of materials with parts they can actually buy. They need a toolchain that installs cleanly, example applications that build without edits, and a way to take a model they trained and run it on your chip. They need power numbers they can reproduce on their own bench. And before they place a volume order, they need to know your parts will arrive tested, qualified and on time.</p>
+<p>Notice how little of that list is the chip itself. The silicon is the engine, but the customer experiences everything around it first. If the board is flaky or the SDK breaks on their machine, they will never get far enough to appreciate how good your architecture is.</p>
+<h2>The four other halves</h2>
+<p>I like to describe a silicon product as five layers that must all be ready together.</p>
+<p><strong>The chip.</strong> Architecture, design, verification, physical implementation, and post-silicon validation. This is the layer most people picture when they hear "semiconductor company".</p>
+<p><strong>The boards.</strong> Evaluation boards, development kits, and reference designs. Board design for a low-power chip is its own craft: power sequencing, clean measurement points, sensible defaults for clocks and boot modes, and enough test access that a field engineer can debug a customer issue without a soldering iron.</p>
+<p><strong>Firmware and system software.</strong> Boot code, drivers, a hardware abstraction layer, power management, and the runtime that schedules work on the accelerator. For an AI processor this also includes the path from a trained model to something the hardware can execute: conversion, quantisation, compilation and profiling.</p>
+<p><strong>The SDK and developer experience.</strong> Installers, documentation, examples, release notes, and a support channel. This is where your chip meets the outside world. A clean SDK release is often the strongest sales tool a small chip company has.</p>
+<p><strong>Production support.</strong> Test programs for wafer sort and final test, characterisation data, qualification reports, packaging, traceability, and a supply plan. Without this layer you have a demo, not a product.</p>
+<p>When one layer lags, the whole product waits for it. A beautiful chip with a six-month gap before the SDK is usable is, from the customer's point of view, a chip that ships six months late.</p>
+<h2>Why chips end up as half products</h2>
+<p>I do not think teams leave out the other layers through carelessness. It usually happens for structural reasons.</p>
+<p>The chip has the hardest deadline. Tape-out is expensive and visible, so it pulls every resource toward it. Board and software work gets scheduled "after silicon", which quietly means after the most important learning has already happened.</p>
+<p>Skills are also siloed. Chip designers, board designers, firmware engineers and test engineers often report into different groups, use different tools and speak different vocabularies. Each group can be excellent on its own and still produce pieces that do not fit.</p>
+<p>Finally, the chip is the part that feels like the "real" engineering. Documentation, installers and test programs look like support work. In my experience they are where products are won or lost.</p>
+<h2>Building the whole product from day one</h2>
+<p>The practices that help are not exotic. They are mostly about starting the other layers early and keeping them honest.</p>
+<p><strong>Define the product, not just the die.</strong> The first specification should describe what the customer receives: the board, the software stack, the example applications and the production targets, alongside the chip features.</p>
+<p><strong>Run software before silicon.</strong> FPGA prototypes and simulation models let firmware and SDK teams write real code months before tape-out. When first silicon arrives, the boot code and drivers should already exist and have been exercised on something close to the real hardware.</p>
+<p><strong>Design the board alongside the chip.</strong> Pin-out, package, power rails and boot strapping are decisions that affect both. Board engineers in the chip reviews catch problems that are cheap to fix in RTL and expensive to fix on a PCB.</p>
+<p><strong>Treat every SDK release as a product release.</strong> Each release should ship with the boards it supports, tested on those boards, with release notes a customer can read. A release that only works in our lab is not a release.</p>
+<p><strong>Bring test and production thinking into design.</strong> Design-for-test, test time, and characterisation plans belong in the architecture discussion. A feature that cannot be tested economically in volume is a feature you will eventually disable.</p>
+<p><strong>Give one person ownership of the whole.</strong> Somebody must own the question "can a customer ship with this?", with authority across chip, board, software and production. Without that owner, each team optimises its own half.</p>
+<h2>Takeaway</h2>
+<p>First silicon is worth celebrating. Just remember what it is: proof that one layer works. The product is the chip plus the boards, firmware, SDK and production support that let a customer build on it without needing you in the room.</p>
+<p>If you lead a chip program, ask yourself a simple question at every milestone: if a customer received what we have today, could they ship? The honest answer tells you how much of the product you have really built.</p>
+    <aside class="post__note">An essay from SwapnaLoka. For new editions every week, follow <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> on LinkedIn.</aside>
+    <nav class="post__pn" aria-label="More essays"><a href="idea-to-market-ready.html"><small>← Previous essay</small>From a Working Demo to a Market-Ready Product</a><a class="next" href="map-drawn-in-railway-tickets.html"><small>Next essay →</small>A Map Drawn in Railway Tickets</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#essays">All essays</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

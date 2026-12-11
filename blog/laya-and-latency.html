@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laya and Latency · SwapnaLoka</title>
+<meta name="description" content="What tabla and Mridangam taught a chip designer about clocks, timing margins and keeping a whole team on the same beat.">
+<meta property="og:title" content="Laya and Latency · SwapnaLoka">
+<meta property="og:description" content="What tabla and Mridangam taught a chip designer about clocks, timing margins and keeping a whole team on the same beat.">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/laya-and-latency.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/laya-and-latency.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> <a href="../blog.html#essays">Essays</a></p>
+    <p class="post__series">Music & arts · Rhythm · Engineering</p>
+    <h1>Laya and Latency</h1>
+    <p class="post__meta">Dec 11, 2026 · 5 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p>People sometimes ask how a tabla player ended up designing chips, or how a chip designer still finds time for the Mridangam. The honest answer is that I have never felt I was switching between two worlds. Both are about time. Both are about many parts agreeing on when something happens. And both punish you, quickly and publicly, when that agreement breaks.</p>
+<p>In music we call it laya. In silicon we call it timing. This essay is about what the first has taught me about the second.</p>
+<h2>Every circuit has a theka</h2>
+<p>A digital chip runs on a clock: a signal that rises and falls billions of times a second, and on each edge, millions of flip-flops capture new values at the same instant. Everything inside is arranged around that pulse. Data must leave one flip-flop, travel through a cloud of logic and arrive at the next one before the next edge comes. If it arrives too late, the chip computes the wrong answer.</p>
+<p>Anyone who has accompanied a singer knows this world. The tabla's theka is the clock. In teentaal it is sixteen matras going round and round, steady, so that the singer, the harmonium and the sarangi can all place their phrases against it. The singer may do something very complex, but it is all measured against that pulse.</p>
+<p>The first thing rhythm teaches you is respect for the clock. A clock is not exciting. Nobody in the audience praises the theka. But if it wavers, everything built on top of it wobbles, and the most beautiful taan in the world will sound wrong.</p>
+<h2>Margin is the space to breathe</h2>
+<p>In chip design we talk about setup time and hold time. Data has to arrive a little before the clock edge, and stay stable a little after it. The difference between when the data actually arrives and when it absolutely must arrive is called slack. Positive slack means you are safe. Negative slack means the design fails.</p>
+<p>A good musician lives with slack all the time without naming it. When you play a tihai that is meant to land on sam, you do not arrive at sam in a panic, with the last syllable squeezed in. You arrive with a little space. You were ready a fraction early, so the landing is relaxed and clean.</p>
+<p>Beginners play with no margin. Every phrase is a scramble to fit. Experienced players seem unhurried even at fast tempo, because they have built margin into their hands. They are always slightly ahead of the beat in their mind, and exactly on it with their hands.</p>
+<p>Teams are the same. A schedule with no slack is a schedule that fails at the first surprise. When I plan a programme, I look for the margin the way I would in a timing report: where is it thin, where is it negative, where are we pretending it exists when it does not.</p>
+<h2>Skew, jitter and the drifting ensemble</h2>
+<p>Two other clock problems have close cousins on stage.</p>
+<p>Clock skew is when the same clock edge reaches different parts of the chip at slightly different times. Each part thinks it is on time, but they disagree with each other. In an ensemble this happens when the tabla player and the singer each have their own private sense of the beat. Neither is wrong alone. Together they are out of step.</p>
+<p>Jitter is when the clock edges themselves are uneven, a little early, a little late, without a pattern. In music this is the player who is "roughly" in time. Each stroke is close, but the listener feels a restlessness. Clean laya is not about being fast. It is about being even.</p>
+<p>In an engineering organisation, skew looks like teams with different ideas of where the programme is. Design thinks we are at one milestone, software thinks we are at another, operations has a third view. Jitter looks like a team whose rhythm of meetings, reviews and decisions is irregular, so nobody can plan around it. The cure in both cases is the same as on stage: one shared, audible pulse that everyone can hear.</p>
+<h2>Crossing between worlds</h2>
+<p>Big chips rarely have only one clock. Different blocks run at different speeds, and data must pass from one clock domain to another. This is one of the most delicate parts of design. If you pass a signal across without care, the receiving flip-flop can land in an uncertain state, neither zero nor one, for an unpredictable time. We call this metastability, and we guard against it with synchronisers and careful handshakes.</p>
+<p>Indian music deals with crossings too. In a jugalbandi between Hindustani and Carnatic musicians, two traditions with different cycles, different syllables and different ways of keeping time must hand phrases back and forth. Having learned both tabla and Mridangam, I have felt how much care that takes. Before playing together, the musicians agree on the cycle, the tempo and the points where they will meet. The handshake is explicit, not assumed.</p>
+<p>The same is true when one team hands work to another: architecture to design, design to verification, silicon to software, engineering to production. These are clock domain crossings of a human kind. Most programme failures I have seen happen not inside a team, but at the boundary between teams, where each side assumed the other was on the same beat.</p>
+<h2>Being the clock for others</h2>
+<p>Here is the part of laya that I value most as a leader. The accompanist's job is not to shine. It is to make everyone else sound good. A great tabla player supports the singer so steadily that the singer feels free to take risks. They are the clock that lets everyone else improvise.</p>
+<p>I think a head of engineering is the same. My job is often to be the steady theka: regular reviews that happen when they are meant to, decisions that come on time, a calm voice when a bring-up goes badly. If I keep the clock clean, the brilliant people around me can do their best and most daring work.</p>
+<p>So my takeaway is this. Respect the clock, even when it is not glamorous. Build margin into your plans the way a musician builds it into the hands. Watch for skew and jitter in your team, not just in your silicon. Make every crossing between teams an explicit handshake. And if you lead, be the steady pulse that lets others take risks. That is laya, and it is also good engineering.</p>
+    <aside class="post__note">An essay from SwapnaLoka. For new editions every week, follow <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> on LinkedIn.</aside>
+    <nav class="post__pn" aria-label="More essays"><a href="two-birds-one-tree.html"><small>← Previous essay</small>TWO BIRDS, ONE TREE: The Wisdom of Being Both the Doer and the Observer</a><a class="next" href="idea-to-market-ready.html"><small>Next essay →</small>From a Working Demo to a Market-Ready Product</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#essays">All essays</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

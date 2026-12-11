@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One Team, One Schedule · SwapnaLoka</title>
+<meta name="description" content="Hardware, firmware and system software ship faster as one team with one schedule. How to break the habit of throwing work over the wall.">
+<meta property="og:title" content="One Team, One Schedule · SwapnaLoka">
+<meta property="og:description" content="Hardware, firmware and system software ship faster as one team with one schedule. How to break the habit of throwing work over the wall.">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/one-team-one-schedule.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/one-team-one-schedule.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> <a href="../blog.html#essays">Essays</a></p>
+    <p class="post__series">Silicon & systems · Silicon · Leadership</p>
+    <h1>One Team, One Schedule</h1>
+    <p class="post__meta">Dec 11, 2026 · 5 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p>Most chip companies draw their organisation chart the same way. There is a hardware group, a firmware group, a software group, a test group and perhaps a board group. Each has its own manager, its own tools, its own tracker and its own schedule. On paper it looks tidy.</p>
+<p>In practice, I have seen the same pattern play out in many places. Hardware finishes its part and hands it to firmware. Firmware finds that something does not quite work as expected and sends it back. Software waits for firmware. Test waits for everyone. Each group is busy and each group believes it is on time, and yet the product is late.</p>
+<p>This is the "throw it over the wall" habit. It is not caused by bad engineers. It is caused by a structure that rewards each team for finishing its own piece rather than for shipping the whole. My strong belief, after many years leading chip, system and software work together, is that the fix is to run them as one team with one schedule.</p>
+<h2>Why the wall exists</h2>
+<p>It helps to understand why the wall forms, because the causes are reasonable.</p>
+<p>Chip design has hard, expensive milestones. Tape-out cannot easily move, so hardware schedules get the most attention. Software is seen as flexible because it can be changed later, so it gets scheduled after silicon. Different disciplines use different tools and vocabularies, which makes close collaboration feel slow. And performance reviews tend to measure what each group delivered, not what the product achieved.</p>
+<p>Each of these makes sense on its own. Together they create a sequence where the most important integration learning happens last, when changes are most expensive.</p>
+<h2>What one schedule means</h2>
+<p>One schedule does not mean everyone works on the same task. It means every team plans against the same product milestones, and those milestones are defined by what works end to end, not by what one group has finished.</p>
+<p>For example, instead of "RTL freeze" and "driver complete" as separate goals in separate plans, a shared milestone might be "the boot path runs on the FPGA prototype with production boot code, and the first SDK example runs on it". That milestone cannot be met by any single group. It forces hardware, firmware and software to integrate early and often.</p>
+<p>A good product schedule has a handful of these integrated milestones, each one a demonstrable step: a prototype that boots, a model that runs end to end, a board that a field engineer can use, a release a customer can install. Progress is measured by these, and everyone can see them.</p>
+<h2>Practices that break the wall</h2>
+<p>Over the years I have found a few practices that make the biggest difference.</p>
+<p><strong>Start from a shared platform.</strong> An FPGA prototype or a good emulation model, available early, is the single most powerful tool for joining hardware and software. Firmware engineers can boot real code, software engineers can build the SDK on it, and hardware engineers get real usage instead of only their own tests. It also gives everyone the same reference when something looks wrong.</p>
+<p><strong>Write the hardware-software interface together.</strong> The register map, the interrupt scheme, the boot flow and the power states are where hardware and software meet. When these are written by one side and reviewed by the other at the end, problems hide in the gap. When they are written jointly, with a single machine-readable source that generates both RTL headers and software headers, a whole class of mismatches disappears.</p>
+<p><strong>Share tests across the boundary.</strong> A test written for pre-silicon verification should be reusable in post-silicon validation, and the same scenario should be expressible as a firmware test. When the same intent runs in simulation, on the prototype and on silicon, differences become signals instead of arguments.</p>
+<p><strong>Put engineers in each other's reviews.</strong> A firmware engineer in a hardware design review will ask how a feature is configured, how errors are reported and how it behaves after reset. A hardware engineer in a software review will spot assumptions the silicon cannot support. These questions are cheap early and costly late.</p>
+<p><strong>Use one tracker and one release rhythm.</strong> When a bug can move between hardware, firmware and software without changing systems, it gets fixed faster. A regular integrated release, even an internal one, keeps everyone honest about what really works together.</p>
+<p><strong>Make integration somebody's job.</strong> Integration does not happen by itself. A system architect or integration lead who owns the end-to-end flow, and who has the standing to ask any team for help, is worth far more than the headcount suggests.</p>
+<h2>The leadership part</h2>
+<p>Structure and tools help, but the wall is ultimately cultural. Leaders build it or break it through what they reward.</p>
+<p>If the only praise goes to the team that hit its own date, people will protect their date. If leaders celebrate the moment a model first ran end to end on real hardware, and credit everyone who contributed, people learn that integration is the goal.</p>
+<p>How failures are discussed matters just as much. When an integration issue appears, the useful questions are "what did we learn about the interface?" and "how do we catch this earlier next time?" If the question is "whose fault is it?", people will spend their energy defending their side of the wall rather than taking it down.</p>
+<p>It also helps to rotate people across boundaries. An engineer who has spent time in bring-up, writing firmware against real silicon, designs differently afterwards. A software engineer who has sat through a tape-out review understands why some hardware choices cannot be undone. These experiences build the shared understanding that no process document can.</p>
+<p>Finally, leaders must hold the line on the shared milestones, even when it is tempting to declare one group done. A chip that taped out on time but cannot boot the SDK has not met the product milestone. Saying that clearly, without blame, keeps everyone pointed in the same direction.</p>
+<h2>Takeaway</h2>
+<p>Hardware, firmware and system software are not three products. They are one product built by three crafts. When they share one schedule, one platform, one interface definition and one set of integrated milestones, problems surface early and are cheap to fix.</p>
+<p>If your teams still pass work over a wall, start small. Pick one integrated milestone, build a shared prototype to reach it, and celebrate it together. The wall comes down one shared win at a time.</p>
+    <aside class="post__note">An essay from SwapnaLoka. For new editions every week, follow <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a> on LinkedIn.</aside>
+    <nav class="post__pn" aria-label="More essays"><a href="sdk-first-thinking.html"><small>← Previous essay</small>SDK-First Thinking: Building Developer-Friendly AI Platforms</a><a class="next" href="ppa-tradeoffs-edge-ai.html"><small>Next essay →</small>Power–Performance–Area (PPA) Tradeoffs in Edge AI Chips: Where Architecture Becomes a Product Decision</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#essays">All essays</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>

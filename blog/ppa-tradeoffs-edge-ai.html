@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Power–Performance–Area (PPA) Tradeoffs in Edge AI Chips: Where Architecture Becomes a Product Decision · SwapnaLoka</title>
+<meta name="description" content="Edge AI is often described in terms of TOPS, latency and model accuracy.">
+<meta property="og:title" content="Power–Performance–Area (PPA) Tradeoffs in Edge AI Chips: Where Architecture Becomes a Product Decision · SwapnaLoka">
+<meta property="og:description" content="Edge AI is often described in terms of TOPS, latency and model accuracy.">
+<meta property="og:image" content="https://swapnaloka.online/assets/img/share.jpg">
+<meta property="og:url" content="https://swapnaloka.online/blog/ppa-tradeoffs-edge-ai.html">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="article">
+<link rel="canonical" href="https://swapnaloka.online/blog/ppa-tradeoffs-edge-ai.html">
+<link rel="icon" type="image/png" href="../assets/img/favicon.png">
+<link rel="apple-touch-icon" href="../assets/img/swapnaloka_mark_512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body>
+
+<header class="nav" id="top">
+  <div class="wrap nav__in">
+    <a class="brand" href="../index.html" aria-label="SwapnaLoka home">
+      <img src="../assets/img/favicon.png" alt="" width="36" height="36">
+      <span>Swapna<em>Loka</em></span>
+    </a>
+    <button class="nav__toggle" aria-label="Open menu" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+    <nav id="menu" class="nav__menu">
+      <a href="../index.html">Home</a>
+      <a href="../silicon.html">Silicon &amp; Systems</a>
+      <a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a>
+      <a href="../writing.html">Writing &amp; Poetry</a>
+      <a href="../blog.html" aria-current="page">Blog</a>
+      <a href="../music.html">Music &amp; Arts</a>
+      <a href="../index.html#contact" class="btn btn--sm">Connect</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="pagehead pagehead--post">
+  <div class="wrap post__wrap">
+    <p class="pagehead__crumb"><a href="../index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> <a href="../blog.html">Blog</a> <span aria-hidden="true">/</span> <a href="../blog.html#essays">Essays</a></p>
+    <p class="post__series">Silicon & systems · Edge AI silicon</p>
+    <h1>Power–Performance–Area (PPA) Tradeoffs in Edge AI Chips: Where Architecture Becomes a Product Decision</h1>
+    <p class="post__meta">Oct 22, 2026 · 7 min read · by Swapnil Sapre</p>
+  </div>
+</section>
+
+<section class="section section--post">
+  <article class="wrap post__wrap post">
+<p>Edge AI is often described in terms of <strong>TOPS, latency and model accuracy</strong>.</p>
+<p>But once an AI accelerator moves from a research prototype to a real edge product, the more difficult question emerges:</p>
+<p><strong>How much performance can we deliver within a fixed power, silicon area, memory and thermal envelope—and at an acceptable cost?</strong></p>
+<p>This is where <strong>PPA—Power, Performance and Area—stops being a semiconductor metric and becomes a product-level architectural decision.</strong></p>
+<p>For edge AI, PPA is rarely about optimizing one number.</p>
+<p>It is about finding the right point in a constrained multidimensional design space.</p>
+<hr />
+<h2>1. Performance Is Not Just TOPS</h2>
+<p>A common mistake in AI accelerator discussions is to equate higher TOPS with higher system performance.</p>
+<p>It is not that simple.</p>
+<p>An accelerator may deliver impressive theoretical compute throughput but still underperform in a real product because of:</p>
+<ul>
+<li>Memory bandwidth limitations</li>
+<li>Data movement overhead</li>
+<li>Poor cache utilization</li>
+<li>DMA inefficiency</li>
+<li>Limited on-chip SRAM</li>
+<li>Quantization/dequantization overhead</li>
+<li>CPU/NPU synchronization</li>
+<li>Software/runtime inefficiencies</li>
+<li>External DRAM latency and power</li>
+</ul>
+<p>For an edge device, the relevant metric is often closer to:</p>
+<p><strong>Useful inference performance per watt</strong>, rather than peak TOPS.</p>
+<p>And even that may not be sufficient.</p>
+<p>For example, a vision system may care more about:</p>
+<p><strong>Frames/sec × accuracy × latency × power</strong></p>
+<p>than about the accelerator's theoretical MAC count.</p>
+<hr />
+<h2>2. Power Is an Architectural Constraint</h2>
+<p>In a datacenter, adding another accelerator or increasing cooling capacity may be possible.</p>
+<p>In an edge device, the constraints are very different.</p>
+<p>You may have:</p>
+<ul>
+<li>A few watts of total system power</li>
+<li>Passive cooling</li>
+<li>Small form factor</li>
+<li>Battery operation</li>
+<li>Limited thermal dissipation</li>
+<li>Long operational lifetime</li>
+</ul>
+<p>Therefore, power cannot simply be optimized after the architecture is complete.</p>
+<p>It must influence the architecture from the beginning.</p>
+<p>Consider two architectures:</p>
+<p><strong>Architecture A</strong></p>
+<p>Large compute engine ↓ External DRAM ↓ Frequent data movement</p>
+<p><strong>Architecture B</strong></p>
+<p>Moderate compute engine ↓ Large on-chip SRAM ↓ Data reuse ↓ Reduced DRAM traffic</p>
+<p>Architecture A may have higher theoretical compute capability.</p>
+<p>Architecture B may deliver better <strong>performance/W</strong> at the system level.</p>
+<p>This is why <strong>data movement can become more expensive than computation itself</strong> in many edge workloads.</p>
+<hr />
+<h2>3. Area Is More Than Silicon Cost</h2>
+<p>Area directly affects:</p>
+<ul>
+<li>Die cost</li>
+<li>Yield</li>
+<li>Package cost</li>
+<li>Thermal behavior</li>
+<li>Memory capacity</li>
+<li>Integration complexity</li>
+<li>Product economics</li>
+</ul>
+<p>But reducing area blindly can create other problems.</p>
+<p>For example:</p>
+<p>Reducing SRAM → smaller die ↓ More external memory accesses ↓ Higher bandwidth requirement ↓ Higher power ↓ Potentially lower performance</p>
+<p>Similarly:</p>
+<p>Reducing compute units → smaller area ↓ Lower parallelism ↓ Longer inference time ↓ Potentially higher energy per inference</p>
+<p>Therefore:</p>
+<p><strong>Area optimization cannot be separated from power and performance optimization.</strong></p>
+<hr />
+<h2>4. The Real PPA Triangle</h2>
+<p>A useful way to think about an edge AI architecture is:</p>
+<p><strong>Compute ↔ Memory ↔ Data Movement</strong></p>
+<p>These three often dominate the PPA equation.</p>
+<p>Increasing compute:</p>
+<p><strong>↑ Performance ↑ Area ↑ Dynamic Power</strong></p>
+<p>Increasing SRAM:</p>
+<p><strong>↑ Area Potentially ↓ DRAM traffic Potentially ↓ System Power</strong></p>
+<p>Increasing clock frequency:</p>
+<p><strong>↑ Performance ↑ Dynamic Power Potentially ↑ Leakage/Thermal pressure</strong></p>
+<p>Increasing parallelism:</p>
+<p><strong>↑ Throughput ↑ Area ↑ Power</strong></p>
+<p>Reducing precision:</p>
+<p><strong>↓ Area ↓ Memory bandwidth ↓ Power Potentially ↑ Performance</strong></p>
+<p>But:</p>
+<p><strong>Potential impact on accuracy and software/model compatibility</strong></p>
+<p>This is why there is no universally optimal architecture.</p>
+<p>There is only an architecture optimized for a particular <strong>workload, product and constraint set</strong>.</p>
+<hr />
+<h2>5. Memory Architecture Can Decide the PPA</h2>
+<p>For many edge AI workloads, the most important architectural question is not:</p>
+<blockquote>
+<p>"How many MACs do we need?"</p>
+</blockquote>
+<p>It is:</p>
+<blockquote>
+<p><strong>"How efficiently can we feed those MACs?"</strong></p>
+</blockquote>
+<p>Suppose an accelerator has thousands of compute elements but spends significant time waiting for data.</p>
+<p>The silicon has been paid for.</p>
+<p>The power is being consumed.</p>
+<p>But the compute capability is not being utilized.</p>
+<p>This creates a classic architectural imbalance:</p>
+<p><strong>Compute-rich + bandwidth-poor = expensive silicon with poor utilization.</strong></p>
+<p>Architectures therefore increasingly rely on:</p>
+<ul>
+<li>SRAM tiling</li>
+<li>Weight reuse</li>
+<li>Activation reuse</li>
+<li>Local buffering</li>
+<li>Compression</li>
+<li>Sparse computation</li>
+<li>DMA optimization</li>
+<li>Double buffering</li>
+<li>Efficient NoC/interconnects</li>
+<li>Near-memory processing techniques</li>
+</ul>
+<p>The goal is simple:</p>
+<p><strong>Move data less. Reuse data more. Compute locally.</strong></p>
+<hr />
+<h2>6. Quantization Changes the Entire PPA Equation</h2>
+<p>Moving from FP32 to INT8 can dramatically change the architecture.</p>
+<p>And moving further to INT4 or lower precision can change it again.</p>
+<p>Lower precision can provide:</p>
+<ul>
+<li>Smaller memory footprint</li>
+<li>Lower memory bandwidth</li>
+<li>Smaller multipliers/accumulators</li>
+<li>Higher compute density</li>
+<li>Lower energy per operation</li>
+</ul>
+<p>But the architectural challenge moves into:</p>
+<ul>
+<li>Accuracy preservation</li>
+<li>Mixed-precision support</li>
+<li>Accumulator width</li>
+<li>Calibration</li>
+<li>Operator compatibility</li>
+<li>Model conversion</li>
+<li>Runtime/software support</li>
+</ul>
+<p>Therefore, <strong>algorithm–architecture co-design</strong> becomes critical.</p>
+<p>The question is no longer:</p>
+<blockquote>
+<p>"What hardware should we build?"</p>
+</blockquote>
+<p>It becomes:</p>
+<blockquote>
+<p><strong>"What combination of model, numerical representation, memory architecture and compute architecture gives the best product-level outcome?"</strong></p>
+</blockquote>
+<hr />
+<h2>7. Performance/Watt Is Not Always Enough</h2>
+<p>There is another metric I believe edge AI architects should pay attention to:</p>
+<h3>Energy per inference</h3>
+<p>A system running at 5 W for 10 ms may consume less energy per inference than a system running at 2 W for 100 ms.</p>
+<p>Power:</p>
+<p><strong>P = Energy / Time</strong></p>
+<p>But for battery-operated systems, the more meaningful question can be:</p>
+<p><strong>Energy / inference</strong></p>
+<p>This becomes particularly important for:</p>
+<ul>
+<li>Smart cameras</li>
+<li>Wearables</li>
+<li>Industrial sensors</li>
+<li>Drones</li>
+<li>Robotics</li>
+<li>Automotive edge systems</li>
+<li>Battery-powered IoT</li>
+<li>Always-on sensing</li>
+</ul>
+<p>An accelerator that wakes up quickly, processes the workload and returns to a low-power state can outperform a lower-power architecture that remains active for much longer.</p>
+<hr />
+<h2>8. The CPU–NPU Boundary Is Also a PPA Decision</h2>
+<p>Edge AI systems rarely consist of an accelerator alone.</p>
+<p>A typical architecture may contain:</p>
+<p><strong>CPU + NPU + DSP + ISP + Memory + Security + I/O</strong></p>
+<p>The question becomes:</p>
+<p><strong>Which operation should execute where?</strong></p>
+<p>For example:</p>
+<ul>
+<li>Control-heavy workload → CPU</li>
+<li>Matrix/tensor operations → NPU</li>
+<li>Signal processing → DSP</li>
+<li>Image preprocessing → ISP</li>
+<li>Security → dedicated hardware</li>
+</ul>
+<p>Poor partitioning creates overhead.</p>
+<p>The CPU may repeatedly move data to the accelerator.</p>
+<p>The accelerator may stall waiting for software.</p>
+<p>Buffers may be copied unnecessarily.</p>
+<p>Synchronization may dominate latency.</p>
+<p>Therefore, the <strong>system architecture and software runtime are part of the PPA equation</strong>.</p>
+<hr />
+<h2>9. PPA Must Be Measured at the Right Abstraction Level</h2>
+<p>One of the most important lessons in SoC development is:</p>
+<p><strong>PPA measured at RTL is not necessarily PPA experienced by the customer.</strong></p>
+<p>There are several layers:</p>
+<p><strong>Algorithm</strong></p>
+<p>↓</p>
+<p><strong>Model</strong></p>
+<p>↓</p>
+<p><strong>Operator graph</strong></p>
+<p>↓</p>
+<p><strong>Compiler/runtime</strong></p>
+<p>↓</p>
+<p><strong>NPU architecture</strong></p>
+<p>↓</p>
+<p><strong>Memory subsystem</strong></p>
+<p>↓</p>
+<p><strong>SoC</strong></p>
+<p>↓</p>
+<p><strong>Package</strong></p>
+<p>↓</p>
+<p><strong>Board</strong></p>
+<p>↓</p>
+<p><strong>System</strong></p>
+<p>↓</p>
+<p><strong>Real workload</strong></p>
+<p>Optimization at one layer can create regression at another.</p>
+<p>For example:</p>
+<p>A hardware optimization may reduce accelerator latency but increase software complexity.</p>
+<p>A larger SRAM may improve performance but increase die area and leakage.</p>
+<p>A more aggressive NPU may increase TOPS but exceed the thermal envelope.</p>
+<p>A smaller chip may reduce silicon cost but increase external memory cost.</p>
+<p>Therefore, <strong>PPA optimization must be hierarchical and system-aware.</strong></p>
+<hr />
+<h2>10. The Product Defines the "Right" PPA</h2>
+<p>Consider three products:</p>
+<h3>Battery-powered camera</h3>
+<p>Priority:</p>
+<p><strong>Energy/inference + thermal + cost</strong></p>
+<h3>Industrial vision system</h3>
+<p>Priority:</p>
+<p><strong>Deterministic latency + throughput + reliability</strong></p>
+<h3>Automotive perception SoC</h3>
+<p>Priority:</p>
+<p><strong>Performance + functional safety + thermal + reliability + long lifecycle</strong></p>
+<p>The same accelerator architecture may be excellent for one and unsuitable for another.</p>
+<p>So the first architectural question should not be:</p>
+<blockquote>
+<p>"What is the highest TOPS we can achieve?"</p>
+</blockquote>
+<p>It should be:</p>
+<blockquote>
+<p><strong>"What does the product actually need?"</strong></p>
+</blockquote>
+<hr />
+<h2>11. A Better Architecture Workflow</h2>
+<p>For an Edge AI SoC, I prefer thinking through the following sequence:</p>
+<p><strong>Workload → Model → Precision → Operators → Dataflow → Memory → Compute → Interconnect → Software → Silicon</strong></p>
+<p>Then evaluate:</p>
+<p><strong>Performance Power Area Thermal Cost Latency Memory bandwidth Utilization Accuracy</strong></p>
+<p>Only after understanding these relationships should architectural choices be frozen.</p>
+<hr />
+<h2>12. The Deeper Lesson</h2>
+<p>PPA optimization is often presented as an engineering optimization problem.</p>
+<p>I believe it is more accurately a <strong>decision-making problem under constraints</strong>.</p>
+<p>There is no free performance.</p>
+<p>There is no free memory.</p>
+<p>There is no free bandwidth.</p>
+<p>There is no free silicon area.</p>
+<p>Every architectural decision moves cost somewhere else.</p>
+<p>The real skill of an architect is therefore not maximizing one parameter.</p>
+<p>It is understanding <strong>where the constraint should be placed</strong>.</p>
+<p>A good Edge AI architecture does not necessarily have the most compute.</p>
+<p>It has the <strong>right amount of compute, the right memory hierarchy, the right data movement, the right precision and the right software architecture for the intended product.</strong></p>
+<p>And perhaps the most important PPA metric is one that rarely appears in a datasheet:</p>
+<blockquote>
+<p><strong>How much useful intelligence can the system deliver within the constraints that matter to the customer?</strong></p>
+</blockquote>
+<p>That is where <strong>semiconductor architecture becomes product architecture</strong>.</p>
+<p>And that is where PPA becomes much more than Power, Performance and Area.</p>
+<p>It becomes <strong>Purpose, Performance and Accountability.</strong></p>
+<h1>Semiconductor #EdgeAI #AIChips #SoC #ChipDesign #PPA #PowerPerformanceArea #AIAccelerators #NPU #TinyML #RISC V #ComputerArchitecture #HardwareSoftwareCoDesign #MemoryArchitecture #Silicon #VLSI #SemiconductorEngineering #EdgeComputing #AIHardware #SystemArchitecture #ChipArchitecture #EngineeringLeadership</h1>
+    <aside class="post__note">First published in <a href="https://www.linkedin.com/newsletters/the-swapnaloka-6935642775803547648" target="_blank" rel="noopener">The Swapnaloka</a>, my weekly newsletter on LinkedIn. <a href="https://www.linkedin.com/pulse/powerperformancearea-ppa-tradeoffs-edge-ai-chips-where-swapnil-sapre-94nbc" target="_blank" rel="noopener">Read and comment on LinkedIn →</a></aside>
+    <nav class="post__pn" aria-label="More essays"><a href="one-team-one-schedule.html"><small>← Previous essay</small>One Team, One Schedule</a><a class="next" href="tape-out-to-production.html"><small>Next essay →</small>From Tape-Out to Production: The Quiet Journey</a></nav>
+    <p class="center"><a class="btn btn--ghost" href="../blog.html#essays">All essays</a></p>
+  </article>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot__in">
+    <img src="../assets/img/swapnaloka_logo_600.png" alt="SwapnaLoka logo: Waking Dreams" width="150" height="150" loading="lazy">
+    <p><b>SwapnaLoka</b> · Waking Dreams !!!</p>
+    <nav class="foot__links" aria-label="Footer">
+      <a href="../index.html">Home</a><a href="../silicon.html">Silicon &amp; Systems</a><a href="../advisory.html">Advisory</a>
+      <a href="../ventures.html">Ventures</a><a href="../writing.html">Writing &amp; Poetry</a><a href="../blog.html">Blog</a><a href="../music.html">Music &amp; Arts</a>
+    </nav>
+    <p class="foot__social">
+      <a href="https://www.linkedin.com/in/swapnils29/" target="_blank" rel="noopener">LinkedIn</a> ·
+      <a href="https://www.youtube.com/channel/UCmxNMod3-gjRFG-OuT9vwgw" target="_blank" rel="noopener">YouTube</a> ·
+      <a href="mailto:sapreswapnil@yahoo.co.in">Email</a> ·
+      <a href="../docs/SwapnaLoka_Profile_Swapnil_Sapre.pdf" download>Profile PDF</a>
+    </p>
+    <p class="muted">© <span id="yr">2026</span> Swapnil Sapre</p>
+  </div>
+</footer>
+
+<script src="../assets/js/main.js" defer></script>
+</body>
+</html>
