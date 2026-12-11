@@ -62,7 +62,7 @@ assets/js/main.js       mobile menu, scroll reveal, footer year
 assets/img/             portrait, logos, favicon; books/ = Amazon cover images
 docs/                   downloadable PDFs / DOCX
 tools/build_profile.py  generates the profile PDF + DOCX
-tools/build_blog.py     builds blog.html + blog/*.html (copies menu/footer from index.html)
+tools/build_blog.py     builds blog.html + blog/*.html (copies menu/footer from index.html), feed.xml, sitemap.xml, robots.txt
 tools/render_blog_figs.js  draws the Mermaid diagrams in blog_src/ as SVGs
 ```
 

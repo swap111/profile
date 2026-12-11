@@ -1,0 +1,326 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+  <title>SwapnaLoka Blog · Swapnil Sapre</title>
+  <link>https://swapnaloka.online/blog.html</link>
+  <atom:link href="https://swapnaloka.online/feed.xml" rel="self" type="application/rss+xml"/>
+  <description>The Swapnaloka newsletter essays and the engineering series Sweat To Register To Reality.</description>
+  <language>en</language>
+  <item>
+    <title>Safe OTA &amp; Rollback for AI Edge Devices: Designing for Recovery, Not Just Updates</title>
+    <link>https://www.linkedin.com/pulse/safe-ota-rollback-ai-edge-devices-designing-recovery-just-sapre-6o37f</link>
+    <guid isPermaLink="true">https://www.linkedin.com/pulse/safe-ota-rollback-ai-edge-devices-designing-recovery-just-sapre-6o37f</guid>
+    <pubDate>Fri, 11 Dec 2026 09:00:00 +0000</pubDate>
+    <description>An edge device is only as reliable as its ability to recover when an update goes wrong.</description>
+  </item>
+  <item>
+    <title>Creating a Reusable IP Strategy for a Product Portfolio</title>
+    <link>https://www.linkedin.com/pulse/creating-reusable-ip-strategy-product-portfolio-swapnil-sapre-enq2f</link>
+    <guid isPermaLink="true">https://www.linkedin.com/pulse/creating-reusable-ip-strategy-product-portfolio-swapnil-sapre-enq2f</guid>
+    <pubDate>Tue, 08 Dec 2026 09:00:00 +0000</pubDate>
+    <description>One of the costliest mistakes is solving the same engineering problem again in every product. Turning silicon blocks into strategic assets.</description>
+  </item>
+  <item>
+    <title>The Trinity of Existence: Equilibrium, Uncertainty and the Wisdom of the Infinite</title>
+    <link>https://www.linkedin.com/pulse/trinity-existence-equilibrium-uncertainty-wisdom-infinite-sapre-yashf</link>
+    <guid isPermaLink="true">https://www.linkedin.com/pulse/trinity-existence-equilibrium-uncertainty-wisdom-infinite-sapre-yashf</guid>
+    <pubDate>Fri, 04 Dec 2026 09:00:00 +0000</pubDate>
+    <description>Looking at existence through science, philosophy and a third, wiser lens.</description>
+  </item>
+  <item>
+    <title>Two Birds, One Tree: The Wisdom of Being Both the Doer and the Observer</title>
+    <link>https://www.linkedin.com/pulse/two-birds-one-tree-wisdom-being-both-doer-observer-swapnil-sapre-km7rf</link>
+    <guid isPermaLink="true">https://www.linkedin.com/pulse/two-birds-one-tree-wisdom-being-both-doer-observer-swapnil-sapre-km7rf</guid>
+    <pubDate>Fri, 27 Nov 2026 09:00:00 +0000</pubDate>
+    <description>An image from Indian philosophy, two birds on one tree, read as a guide to working and watching at once.</description>
+  </item>
+  <item>
+    <title>मुंगी उडाली आकाशी: When the Small Transcends the Infinite</title>
+    <link>https://www.linkedin.com/pulse/%E0%A4%AE%E0%A4%97-%E0%A4%89%E0%A4%A1%E0%A4%B2-%E0%A4%86%E0%A4%95%E0%A4%B6-when-small-transcends-infinite-swapnil-sapre-qerzc</link>
+    <guid isPermaLink="true">https://www.linkedin.com/pulse/%E0%A4%AE%E0%A4%97-%E0%A4%89%E0%A4%A1%E0%A4%B2-%E0%A4%86%E0%A4%95%E0%A4%B6-when-small-transcends-infinite-swapnil-sapre-qerzc</guid>
+    <pubDate>Fri, 20 Nov 2026 09:00:00 +0000</pubDate>
+    <description>Sant Muktabai's abhang about the ant that flew to the sky, read as a lesson in capability and wisdom.</description>
+  </item>
+  <item>
+    <title>How to Select the Right AI Model for Your Edge Hardware</title>
+    <link>https://www.linkedin.com/pulse/how-select-right-ai-model-your-edge-hardware-swapnil-sapre-kclqc</link>
+    <guid isPermaLink="true">https://www.linkedin.com/pulse/how-select-right-ai-model-your-edge-hardware-swapnil-sapre-kclqc</guid>
+    <pubDate>Wed, 18 Nov 2026 09:00:00 +0000</pubDate>
+    <description>The smartest model is not always the best one for your hardware: start from the application and the silicon, not the benchmark.</description>
+  </item>
+  <item>
+    <title>SDK-First Thinking: Building Developer-Friendly AI Platforms</title>
+    <link>https://www.linkedin.com/pulse/sdk-first-thinking-building-developer-friendly-ai-platforms-sapre-rt2mc</link>
+    <guid isPermaLink="true">https://www.linkedin.com/pulse/sdk-first-thinking-building-developer-friendly-ai-platforms-sapre-rt2mc</guid>
+    <pubDate>Mon, 16 Nov 2026 09:00:00 +0000</pubDate>
+    <description>An AI platform is worth what developers can ship with it. Why the SDK decides adoption.</description>
+  </item>
+  <item>
+    <title>When Presence Becomes Priority, Life Slows Down Beautifully</title>
+    <link>https://www.linkedin.com/pulse/when-presence-becomes-priority-life-slows-down-swapnil-sapre-ey8fc</link>
+    <guid isPermaLink="true">https://www.linkedin.com/pulse/when-presence-becomes-priority-life-slows-down-swapnil-sapre-ey8fc</guid>
+    <pubDate>Wed, 11 Nov 2026 09:00:00 +0000</pubDate>
+    <description>It begins on an evening in my music class.</description>
+  </item>
+  <item>
+    <title>The Purpose of Engineering: A Conversation Between a Student and a Mentor</title>
+    <link>https://www.linkedin.com/pulse/purpose-engineering-conversation-between-student-mentor-swapnil-sapre-ncz2c</link>
+    <guid isPermaLink="true">https://www.linkedin.com/pulse/purpose-engineering-conversation-between-student-mentor-swapnil-sapre-ncz2c</guid>
+    <pubDate>Thu, 05 Nov 2026 09:00:00 +0000</pubDate>
+    <description>A student asks whether technology is making life better or just more complicated. A mentor answers, through physics, AI and chip design.</description>
+  </item>
+  <item>
+    <title>Power–Performance–Area (PPA) Tradeoffs in Edge AI Chips: Where Architecture Becomes a Product Decision</title>
+    <link>https://www.linkedin.com/pulse/powerperformancearea-ppa-tradeoffs-edge-ai-chips-where-swapnil-sapre-94nbc</link>
+    <guid isPermaLink="true">https://www.linkedin.com/pulse/powerperformancearea-ppa-tradeoffs-edge-ai-chips-where-swapnil-sapre-94nbc</guid>
+    <pubDate>Thu, 22 Oct 2026 09:00:00 +0000</pubDate>
+    <description>Edge AI is sold in TOPS, latency and accuracy. PPA is where architecture turns into a product decision.</description>
+  </item>
+  <item>
+    <title>#1 How We Brought Up a Custom RISC-V SoC with Directed Tests</title>
+    <link>https://swapnaloka.online/blog/01-soc-bringup-directed-tests.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/01-soc-bringup-directed-tests.html</guid>
+    <description>Our first meaningful green on the SoC was not a CPU booting anything. It was five bytes ("HBUAR") through the AHB UART in slot 1 and five GPIO patterns (0x11 to 0x55) through the AHB GPIO in slot 2. The testbench drove them as an AXI master on the core's own port. No firmware, no linker script, no interrupts. That narrow win was the floor everything else stood on.</description>
+  </item>
+  <item>
+    <title>#2 AXI-to-AHB Bridge Debug: The `addr[2]` Lane Bug That Broke CSR Writes</title>
+    <link>https://swapnaloka.online/blog/02-axi-ahb-lane-bug-debug.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/02-axi-ahb-lane-bug-debug.html</guid>
+    <description>The directed test of the AI engine CSRs passed. The CPU test wrote CTRL = ENABLE | IRQ_EN (0x3), then CFG0 and TARGET, and read back 0x0000_0000. Same registers, same addresses, two different truths. The 64-to-32-bit bridge in between was not honouring the byte strobes, and the AI slave had a strobe bug of its own.</description>
+  </item>
+  <item>
+    <title>#3 Why PASS Was Not Really PASS: Lessons from False-Positive Testbenches</title>
+    <link>https://swapnaloka.online/blog/03-false-pass-testbench-lessons.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/03-false-pass-testbench-lessons.html</guid>
+    <description>Green text in a terminal is not proof. One of our commits is titled, word for word, "Fix AXI/AHB MMIO zero write-readback and GPIO TB false passes." The testbench had been sampling store data at the wrong moment and comparing GPIO reads against a pin nobody was driving. It was green, and it was measuring the wrong thing.</description>
+  </item>
+  <item>
+    <title>#4 Lane-Aware MMIO Helpers: Surviving 64-Bit Buses and 32-Bit CSRs</title>
+    <link>https://swapnaloka.online/blog/04-lane-aware-mmio-helpers.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/04-lane-aware-mmio-helpers.html</guid>
+    <description>axi_lite_master_write(addr, {32'h0, data}, 8'h0F, resp) is the line everybody copy-pastes for a 32-bit CSR. It works at +0x00, +0x08, +0x10. At +0x04 it does not fail. It quietly writes a different register. The bridge picks the AHB word from the write strobes, not from the address.</description>
+  </item>
+  <item>
+    <title>#5 From Waveforms to Root Cause: A Practical Verilator Debug Workflow</title>
+    <link>https://swapnaloka.online/blog/05-verilator-debug-workflow.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/05-verilator-debug-workflow.html</guid>
+    <description>The fastest waveform is the one you never dump. On SoC64 bring-up, most failures were explained by one log line: the check name, the expected value and the actual value. We opened GTKWave only when the question was "in what order" or "for how many cycles".</description>
+  </item>
+  <item>
+    <title>#6 Golden Self-Check for AI Blocks: When the Accelerator Must Prove Its Math</title>
+    <link>https://swapnaloka.online/blog/06-golden-self-check-for-ai.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/06-golden-self-check-for-ai.html</guid>
+    <description>STATUS.done = 1 tells you the engine stopped. It does not tell you it computed the right dot product. On SoC64 we added a reference model to the SoC testbench and made the RESULT readback a hard $fatal on mismatch. Then we found out the model was only true for one engine configuration.</description>
+  </item>
+  <item>
+    <title>#7 Directed-Only Mode, Testing the Bus Without the CPU</title>
+    <link>https://swapnaloka.online/blog/07-directed-only-verification-mode.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/07-directed-only-verification-mode.html</guid>
+    <description>We needed to know whether a new AHB slot decoded correctly before anyone trusted the bootrom image on the RISC-V core. So we took the CPU off the bus and let the testbench become the CPU, on the same AXI master port the core uses. The interconnect, the AXI-to-AHB bridge and the peripheral never knew the difference. That was the point.</description>
+  </item>
+  <item>
+    <title>#8 MMIO vs Forced Signal Injection, Why Realistic Paths Matter</title>
+    <link>https://swapnaloka.online/blog/08-mmio-vs-forced-signal-injection.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/08-mmio-vs-forced-signal-injection.html</guid>
+    <description>With a hierarchical force we could make almost any test pass in five minutes. The only way to make it pass for the reason firmware cares about was to delete the force and write operands to REG_STREAM_DATA at 0xA000_6038, through the same bridge a CPU store goes through. Every force you remove turns a test that bypasses part of the chip into one that exercises it.</description>
+  </item>
+  <item>
+    <title>#9 IRQ, Done and Sticky Done, Debugging Completion Semantics</title>
+    <link>https://swapnaloka.online/blog/09-irq-done-sticky-done-debug.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/09-irq-done-sticky-done-debug.html</guid>
+    <description>The waveform showed a one-cycle pulse on irq_ai_done. STATUS bit 1 stayed high until someone cleared it. The register bit was sticky and the wire was not, and in our first SoC the wire did not even reach the interrupt controller. If you wait on the wrong one of these, a test can hang, pass on stale data, or pass while checking nothing.</description>
+  </item>
+  <item>
+    <title>#10 Ucode Loaded vs Real Ucode: The Gap Between Ready and Correct</title>
+    <link>https://swapnaloka.online/blog/10-ucode-loaded-vs-real-ucode.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/10-ucode-loaded-vs-real-ucode.html</guid>
+    <description>STATUS bit 3 is called ucode_loaded. In our behavioural AI engine it goes high when a 4-bit counter reaches 8 after enable. No microcode is read and nothing is checked. Every testbench task and every CPU test waits for that bit before it starts the engine. That is the right habit. But the bit only means "the boot timer expired", not "your program is in place".</description>
+  </item>
+  <item>
+    <title>#11 Tests That Actually Catch Integration Bugs: A SoC64 Case Study</title>
+    <link>https://swapnaloka.online/blog/11-tests-that-catch-integration-bugs.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/11-tests-that-catch-integration-bugs.html</guid>
+    <description>The AI engine's own testbench was green. The SoC directed test of the same CSRs was green too. Then the CPU wrote CTRL, CFG0 and TARGET and read back zero. Between mid-May and mid-July 2026, almost every real bug we fixed in the SoC64 bring-up sat on a seam: interconnect, bridge, slave strobe, core handshake, or build flow. None of them sat inside an IP block.</description>
+  </item>
+  <item>
+    <title>#12 Register Offset Change Management: Keeping SW, TB, and Docs Aligned</title>
+    <link>https://swapnaloka.online/blog/12-register-offset-change-management.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/12-register-offset-change-management.html</guid>
+    <description>Our AI engine has one register map in RTL, and I count six hand-written copies of it. They live in the integration doc, two testbenches, two firmware headers and a QEMU model. When STREAM_DATA (+0x38) was added, the RTL, the testbench and the tests changed in one commit. The doc and the firmware header never got it. Nothing failed, which is exactly the problem.</description>
+  </item>
+  <item>
+    <title>#13 AI Engine Bring-Up: Why Start Sequence Matters</title>
+    <link>https://swapnaloka.online/blog/13-ai-engine-start-sequence.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/13-ai-engine-start-sequence.html</guid>
+    <description>Writing CTRL = 0x7 in one shot looks efficient: enable, IRQ enable and start, all in one store. On our behavioural AI engine, from a cold start, it does nothing at all. The start is refused because the engine is still "booting", and no error bit says so. You find out 50,000 polls later.</description>
+  </item>
+  <item>
+    <title>#14 Lessons from Failed Simulation Runs: Reading the Log Before the Waveform</title>
+    <link>https://swapnaloka.online/blog/14-lessons-from-failed-sim-runs.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/14-lessons-from-failed-sim-runs.html</guid>
+    <description>The most expensive sim run is the one that prints PASS and teaches you nothing. The second most expensive is the one that fails without telling you how to run it again. On our SoC64 MCU-class SoC we learned to read the log first. Most of the time the answer was already in the first screen of text.</description>
+  </item>
+  <item>
+    <title>#15 Robust Result Readback on Mixed-Width Buses</title>
+    <link>https://swapnaloka.online/blog/15-robust-result-readback-mixed-width.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/15-robust-result-readback-mixed-width.html</guid>
+    <description>Our testbench has a function with this line in it: if (lo_w == 32'h0000_040a &amp;&amp; hi_w != 32'h0). 0x0000_040A is not a random value. Bit for bit, it is what the AI engine's STATUS register reads after a four-word run. When the low half of a 64-bit result looks like a status register, the bug is in the bus path, not the math.</description>
+  </item>
+  <item>
+    <title>#16 From IP Testbench to SoC Regression: Bridging xAI Vision</title>
+    <link>https://swapnaloka.online/blog/16-ip-tb-to-soc-regression-bridge.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/16-ip-tb-to-soc-regression-bridge.html</guid>
+    <description>The xAI vision + AI engine package passed its own integrated testbench. The first time we compiled it inside the SoC, the module name in asic_top.v was wrong, the ports were named differently, the TB helpers pointed at signals that did not exist, and the package root in the Makefile pointed at the wrong directory. None of that is RTL logic. All of it blocks integration. The bridge between an IP testbench and a SoC regression is a deliverable, and it decays if nobody owns it.</description>
+  </item>
+  <item>
+    <title>#17 Regression Summary: Turning Log Noise into Signal</title>
+    <link>https://swapnaloka.online/blog/17-regression-summary-signal-to-noise.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/17-regression-summary-signal-to-noise.html</guid>
+    <description>Take a CPU test whose firmware never writes a pass or fail marker. The testbench prints TBRESULT UNKNOWN. In our archived flow, the regress console then printed UNKNOWN and the summary file printed PASS. Both tools read the same log. They disagreed because a third tool had written a line into it.</description>
+  </item>
+  <item>
+    <title>#18 Status Register Truthiness: When CSR Bits Lie by Omission</title>
+    <link>https://swapnaloka.online/blog/18-status-register-truthiness.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/18-status-register-truthiness.html</guid>
+    <description>STATUS3 on our AI engine is called ucode_loaded. It goes high nine clocks after you enable the engine, whether or not any microcode exists. That bit is not lying. It is doing exactly what the RTL says. The lie is in the name, and in every test that treats it as proof of something it never checked.</description>
+  </item>
+  <item>
+    <title>#19 Verification Helper Task Design: Building a TB Standard Library</title>
+    <link>https://swapnaloka.online/blog/19-verification-helper-task-design.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/19-verification-helper-task-design.html</guid>
+    <description>In our 13 xAI directed testcases there are 56 calls to non-fatal checks and 5 calls to fatal ones. In the other 18 directed testcases the ratio is the other way round: 17 non-fatal, 63 that stop the simulation. Same helper library, same team, two different habits. Only one of them can fail a regression.</description>
+  </item>
+  <item>
+    <title>#20 Fast Sim Parameterization: Trading Cycles for Confidence</title>
+    <link>https://swapnaloka.online/blog/20-fast-sim-parameterization-tradeoffs.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/20-fast-sim-parameterization-tradeoffs.html</guid>
+    <description>Our CPU regression ran every firmware test for 7,000,000 cycles. The fast variant ran 5 tests for 1,500,000 cycles. We put the fast one in PR CI on 27 May 2026 and replaced it with the full run the next day. The knob was never the problem. Not writing down what the knob skips was.</description>
+  </item>
+  <item>
+    <title>#21 CSR Smoke to E2E Golden: Layering xAI Validation</title>
+    <link>https://swapnaloka.online/blog/21-csr-smoke-to-e2e-golden.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/21-csr-smoke-to-e2e-golden.html</guid>
+    <description>Our integration notes for the xAI vision + AI engine contain one sentence that sums up layered validation: weight-loading tests via the CPU "Requires P1 fix first since they use the same CPU bus path". P1 was a CSR readback bug. Nothing above it could be trusted until the bottom layer was fixed.</description>
+  </item>
+  <item>
+    <title>#22 RTL vs Testbench vs Bridge: A Triage Framework</title>
+    <link>https://swapnaloka.online/blog/22-rtl-vs-tb-vs-bridge-triage.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/22-rtl-vs-tb-vs-bridge-triage.html</guid>
+    <description>CSR write returns OKAY. Readback on the CPU path is 0x00000000. The same check in the directed test passes. Three theories arrive in the first hour: the AI RTL is broken, the testcase is wrong, the bridge eats lanes. On this SoC the answer was "the bridge, and the slave too": the fix commit names both. A fixed order of questions is how you reach an answer like that without guessing.</description>
+  </item>
+  <item>
+    <title>#23 Reproducible Debug Loops: One Command to Failure</title>
+    <link>https://swapnaloka.online/blog/23-reproducible-debug-loops.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/23-reproducible-debug-loops.html</guid>
+    <description>"I can't reproduce it" usually means "I don't know exactly what you ran". So we made every simulation log say exactly what was run, at the top and at the bottom, as one line you can paste. Then we moved the tree to an archive folder, and every REPRODUCE line in the old logs pointed at a directory that no longer existed. Reproducibility has a shelf life too.</description>
+  </item>
+  <item>
+    <title>#24 CI for Hardware Regressions: Azure Pipelines on Real Verilator</title>
+    <link>https://swapnaloka.online/blog/24-ci-for-hardware-regressions.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/24-ci-for-hardware-regressions.html</guid>
+    <description>Our first Azure pipeline for the SoC went in on 27 May 2026. The same day it needed three fixes, and none of them was about RTL: the Ubuntu 22.04 Verilator package was 4.038 and rejected --timing, shell scripts checked out with Windows line endings, and the RISC-V compiler was not on the PATH. Hardware CI fails first on the toolchain. Plan for that.</description>
+  </item>
+  <item>
+    <title>#25 Deferred Work Discipline: OPEN_TASKS as Single Source of Truth</title>
+    <link>https://swapnaloka.online/blog/25-deferred-work-open-tasks-discipline.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/25-deferred-work-open-tasks-discipline.html</guid>
+    <description>Our AI engine has a status bit called ucode_loaded that sets after a counter reaches 8. There is no microcode loader behind it. That is fine, because one file says so in plain words: "full FCN/ANN/CNN inference with ucode hex still queued". A placeholder is only dangerous when nobody wrote down that it is one.</description>
+  </item>
+  <item>
+    <title>#26 Observability CSR Design: What to Expose Before You Need It</title>
+    <link>https://swapnaloka.online/blog/26-observability-csr-design.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/26-observability-csr-design.html</guid>
+    <description>Our behavioural AI engine reports its own capability in a register called HW_CAP. At the default size of 131,072 MACs and 500 MHz, the RTL's arithmetic puts 0 in the MAC-count field and 244 in the clock field. Nothing is broken. The fields are 8 bits wide and the values are taken modulo 256. An observability register that cannot hold the value it observes is worse than no register, because it looks like an answer.</description>
+  </item>
+  <item>
+    <title>#27 Adding STREAM_DATA Register Safely: MMIO Operand Path</title>
+    <link>https://swapnaloka.online/blog/27-adding-stream-data-register-safely.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/27-adding-stream-data-register-safely.html</guid>
+    <description>Forcing s_axis_tvalid proved the AI engine could compute. It did not prove firmware could feed it. REG_STREAM_DATA at +0x38 closed that gap. The RTL change was a few lines. Getting the register to every place that needed to know about it was the real work, and an audit today shows two of those places still don't.</description>
+  </item>
+  <item>
+    <title>#28 What "Integration-Ready IP" Actually Means</title>
+    <link>https://swapnaloka.online/blog/28-integration-ready-ip-definition.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/28-integration-ready-ip-definition.html</guid>
+    <description>"Works in our testbench" is where IP handoff starts, not where it ends. Our xAI vision + AI engine package came with a two-page integration doc, a flat filelist and a fix log. That got it into the SoC in days. An audit five months later shows the same doc is now the thing that is out of date.</description>
+  </item>
+  <item>
+    <title>#29 From Force Hooks to Real Paths: A Migration Story</title>
+    <link>https://swapnaloka.online/blog/29-force-hook-to-real-path-migration.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/29-force-hook-to-real-path-migration.html</guid>
+    <description>Hierarchical force in SystemVerilog gets a block alive in an afternoon. It also lets a test skip the exact logic you will ship. We moved our SoC testbench off force in three steps. We did not remove it. We moved it to one boundary, and we can count every remaining use.</description>
+  </item>
+  <item>
+    <title>#30 From Sweat to Register to Reality: A Product-Grade Validation Story</title>
+    <link>https://swapnaloka.online/blog/30-product-grade-validation-story.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/30-product-grade-validation-story.html</guid>
+    <description>This part of the series closes not because bring-up is finished, but because we can now say what "product-grade" means for this SoC, point at the file that enforces each part, and list what it does not cover yet. None of it is clever. It is a stack of small rules that make a regression hard to fool.</description>
+  </item>
+  <item>
+    <title>#31 ResNet50-Inspired RVV Smoke on QEMU</title>
+    <link>https://swapnaloka.online/blog/31-resnet50-rvv-qemu-smoke.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/31-resnet50-rvv-qemu-smoke.html</guid>
+    <description>Our ResNet50 smoke app prints OVERALL FAIL every time you run it. On purpose. It is a 16-feature, 3-class classifier head on QEMU with the RISC-V vector extension. The fourth test image is built to fail, so a run that says PASS on everything would itself be the bug.</description>
+  </item>
+  <item>
+    <title>#32 QEMU Peripheral Island Without Breaking Virtio</title>
+    <link>https://swapnaloka.online/blog/32-qemu-peripheral-island.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/32-qemu-peripheral-island.html</guid>
+    <description>We gave our custom QEMU devices one rule: live between 0x1000_0300 and 0x1000_0AFF, and never touch virtio at 0x1000_1000. The rule held. What did not hold was the copy of the rule inside the QEMU tree we actually build. Two devices share 0x1000_0500, one device maps at address zero, and one is missing.</description>
+  </item>
+  <item>
+    <title>#33 RVV MAC Smoke: Scalar-vs-Vector Golden Checks</title>
+    <link>https://swapnaloka.online/blog/33-rvv-mac-smoke-golden.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/33-rvv-mac-smoke-golden.html</guid>
+    <description>Before any ML app on our RISC-V vector path, one small binary has to agree with itself. rvv_mac_smoke computes a dot product, a 1-D convolution and a 3×3 convolution twice, once in plain C and once through an RVV kernel, in the same process. Same inputs, same run, same log. If the two disagree, there is nothing to debate about which toolchain or model is at fault.</description>
+  </item>
+  <item>
+    <title>#34 Face-Embedding Verification Harness on QEMU RVV</title>
+    <link>https://swapnaloka.online/blog/34-face-embed-qemu.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/34-face-embed-qemu.html</guid>
+    <description>Face verification is one number compared with one threshold. Our bare-metal smoke test for it passes all five cases. One of the genuine accepts clears the threshold of 220 with a similarity of 227. The other clears it with 705. Same harness, same threshold, a 7-point margin on one side and 485 on the other. The test is green. The policy is not balanced.</description>
+  </item>
+  <item>
+    <title>#35 Driver Monitoring System Classifier Smoke on RVV</title>
+    <link>https://swapnaloka.online/blog/35-dms-classifier-smoke.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/35-dms-classifier-smoke.html</guid>
+    <description>Our driver-monitoring smoke test documents pass=6 fail=0 OVERALL PASS. Its sample log shows the scores as scores=.... When I worked the scores out by hand for this post, the drowsy frame came out CRITICAL by 30 points. Either the arithmetic is wrong or the documented verdict is. A smoke test whose expected log never contained numbers cannot tell you which.</description>
+  </item>
+  <item>
+    <title>#36 Custom MyUART at 0x10000200 on QEMU Virt</title>
+    <link>https://swapnaloka.online/blog/36-custom-myuart-qemu.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/36-custom-myuart-qemu.html</guid>
+    <description>Our custom QEMU UART comes out of reset with transmit disabled. Write a byte to TX_DATA before setting CONTROL.TX_EN and it disappears: no error, no log line, no character. That is faithful to many real UARTs. It is also the most common way a first driver "writes into the void" on a new peripheral model.</description>
+  </item>
+  <item>
+    <title>#37 MMIO Smoke Across UART CLINT PLIC Before Custom IP</title>
+    <link>https://swapnaloka.online/blog/37-mmio-smoke-uart-clint-plic.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/37-mmio-smoke-uart-clint-plic.html</guid>
+    <description>Before any vision, CNN or SPI model gets blamed, one bare-metal binary has to prove that the boring parts of the platform answer: the console UART, the CLINT and the PLIC. mmio_smoke does that in four steps, restores every register it touches, and ends with one OVERALL line. It is gate zero for every QEMU change we make.</description>
+  </item>
+  <item>
+    <title>#38 SoC64 SPI Master and Flash Slave in QEMU</title>
+    <link>https://swapnaloka.online/blog/38-qemu-spi-flash-slave.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/38-qemu-spi-flash-slave.html</guid>
+    <description>Our QEMU flash model answers the JEDEC ID command on the same byte that carries the command. A real SPI NOR answers on the bytes after it. The driver we wrote against the model reads the ID one byte early. It works perfectly in QEMU. On a real part it would print one idle byte first and lose the last ID byte. The emulator caught a lot. It also taught the driver a habit the hardware will punish.</description>
+  </item>
+  <item>
+    <title>#39 QEMU Smoke-App Matrix One Makefile Per Peripheral</title>
+    <link>https://swapnaloka.online/blog/39-qemu-smoke-app-matrix.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/39-qemu-smoke-app-matrix.html</guid>
+    <description>Our QEMU bring-up is 22 small bare-metal apps, each with its own Makefile and the same two commands: make, make run. When one breaks, it breaks alone. That is the point of a matrix. The cost is that 22 independent apps drift independently, and a matrix nobody runs as a whole hides that drift as well as a monolith hides bugs.</description>
+  </item>
+  <item>
+    <title>#40 Genesys 2 Bring-Up Command Map</title>
+    <link>https://swapnaloka.online/blog/40-genesys2-command-map.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/40-genesys2-command-map.html</guid>
+    <description>New engineers kept asking for one table: compile, synthesize, bitstream, program. The answers were spread across a top README, an RTL README, a JTAG guide and two firmware READMEs. The fix was not a new tool. It was a single command map, backed by a Makefile that refuses to build a bitstream from the wrong ROM image.</description>
+  </item>
+  <item>
+    <title>#41 BSCANE2 USER1 72-Bit JTAG-to-AXI Fabric Scan</title>
+    <link>https://swapnaloka.online/blog/41-bscane2-jtag-axi.html</link>
+    <guid isPermaLink="true">https://swapnaloka.online/blog/41-bscane2-jtag-axi.html</guid>
+    <description>We had one USB cable per Genesys 2 board and no spare external JTAG probes. So the FPGA's own configuration JTAG chain became the debug transport: a Xilinx BSCANE2 primitive on USER1, a 72-bit shift register, and a tiny AXI master inside the SoC. The hard part was not the scan chain. It was moving one command safely from the TCK domain into a 50 MHz SoC clock and moving the answer back.</description>
+  </item>
+</channel>
+</rss>

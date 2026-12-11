@@ -6,7 +6,7 @@
    series "Sweat To Register To Reality" are cleaned (internal Source Notes, the LinkedIn caption
    and private cross-links removed) and saved as Markdown in blog_src/.
 2. blog_src/*.md -> blog/<nn>-<slug>.html (one page per article, Mermaid diagrams drawn in the browser).
-3. blog.html: newsletter essays (The Swapnaloka, links to LinkedIn), the series index, recent posts.
+3. blog.html: newsletter essays (The Swapnaloka, links to LinkedIn), the series index. 4. feed.xml (RSS), sitemap.xml, robots.txt.
 
 Shared chrome (head assets, menu, footer) is copied from index.html, so menu changes there flow through.
 """
@@ -34,7 +34,7 @@ ESSAYS = [
      'https://www.linkedin.com/pulse/safe-ota-rollback-ai-edge-devices-designing-recovery-just-sapre-6o37f'),
     ('Dec 8, 2026', 'Silicon strategy', 'ip',
      'Creating a Reusable IP Strategy for a Product Portfolio',
-     'Turning individual silicon blocks into strategic semiconductor assets that serve a whole product portfolio.',
+     'One of the costliest mistakes is solving the same engineering problem again in every product. Turning silicon blocks into strategic assets.',
      'https://www.linkedin.com/pulse/creating-reusable-ip-strategy-product-portfolio-swapnil-sapre-enq2f'),
     ('Dec 4, 2026', 'Wisdom &amp; science', 'dharma',
      'The Trinity of Existence: Equilibrium, Uncertainty and the Wisdom of the Infinite',
@@ -62,7 +62,7 @@ ESSAYS = [
      'https://www.linkedin.com/pulse/when-presence-becomes-priority-life-slows-down-swapnil-sapre-ey8fc'),
     ('Nov 5, 2026', 'Mentoring', 'mentor',
      'The Purpose of Engineering: A Conversation Between a Student and a Mentor',
-     'A dialogue on physics, AI and semiconductor design, and what engineering is for.',
+     'A student asks whether technology is making life better or just more complicated. A mentor answers, through physics, AI and chip design.',
      'https://www.linkedin.com/pulse/purpose-engineering-conversation-between-student-mentor-swapnil-sapre-ncz2c'),
     ('Oct 22, 2026', 'Edge AI silicon', 'ppa',
      'Power–Performance–Area (PPA) Tradeoffs in Edge AI Chips: Where Architecture Becomes a Product Decision',
@@ -72,13 +72,6 @@ ESSAYS = [
 ART = {'ota': '&#x21bb; OTA', 'ip': 'IP', 'dharma': '&#x0950;', 'ai': 'Edge&nbsp;AI', 'sdk': '{ SDK }',
        'music': '&#x266B;', 'mentor': '?&nbsp;&#x2192;&nbsp;!', 'ppa': 'P·P·A'}
 
-POSTS = [
-    ('Mixed-width buses: 64-bit AXI to 32-bit AHB lane mapping', 'https://www.linkedin.com/posts/swapnils29_mixed-width-buses-activity-7529955596666667008-KKdB'),
-    ('Trading cycles for confidence: fast vs full CPU regressions', 'https://www.linkedin.com/posts/swapnils29_trading-cycle-for-confidence-activity-7529218427958296576-vjc6'),
-    ('Building a testbench standard library', 'https://www.linkedin.com/posts/swapnils29_building-a-testbench-standard-library-activity-7529017080029941760-FX2_'),
-    ('Register offset change management in a SoC CSR map', 'https://www.linkedin.com/posts/swapnils29_register-offset-change-management-activity-7528506100346888192-Mo20'),
-    ('Tests that actually catch integration bugs', 'https://www.linkedin.com/posts/swapnils29_tests-that-actually-catch-integration-bugs-activity-7527781243174670336-4UKP'),
-]
 
 
 # ---------------------------------------------------------------- step 1: clean sources
@@ -294,7 +287,6 @@ def build_index(arts):
         <p>{html.escape(plain(a['hook'])[:150] + ('…' if len(a['hook']) > 150 else ''))}</p>
         <span class="spost__meta">{html.escape(a.get('level', ''))} · {html.escape(a.get('read', ''))}</span>
       </a>''' for a in arts)
-    posts = '\n'.join(f'        <li><a href="{u}" target="_blank" rel="noopener">{t}</a></li>' for t, u in POSTS)
     body = f'''<section class="pagehead">
   <div class="wrap">
     <p class="pagehead__crumb"><a href="index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> Blog</p>
@@ -327,27 +319,60 @@ def build_index(arts):
   </div>
 </section>
 
-<section id="posts" class="section">
+<section id="follow" class="section">
   <div class="wrap">
-    <div class="posts">
-      <h4>Recent posts: notes from the verification bench</h4>
-      <ul>
-{posts}
-      </ul>
-    </div>
     <div class="newsletter">
       <div>
         <h3>Follow The Swapnaloka on LinkedIn</h3>
         <p>A new edition every week: edge AI, SDK-first platforms and verification craft, and sometimes what a saint's verse can teach engineers.</p>
       </div>
-      <a class="btn" href="{NEWSLETTER_URL}" target="_blank" rel="noopener">Subscribe</a>
+      <div class="newsletter__cta">
+        <a class="btn" href="{NEWSLETTER_URL}" target="_blank" rel="noopener">Subscribe</a>
+        <a class="newsletter__rss" href="feed.xml">or follow by RSS</a>
+      </div>
     </div>
   </div>
 </section>'''
     page(ROOT / 'blog.html', 'Blog · SwapnaLoka · Swapnil Sapre',
          f'The Swapnaloka newsletter essays and the {len(arts)}-article engineering series {SERIES} by Swapnil Sapre: SoC bring-up, verification, edge AI and leadership.',
-         body, prefix='', current='blog.html')
+         body, prefix='', current='blog.html',
+         extra_head=f'<link rel="alternate" type="application/rss+xml" title="SwapnaLoka Blog" href="{SITE}feed.xml">\n')
     print('built blog.html')
+
+
+# ---------------------------------------------------------------- step 4: feed, sitemap, robots
+def esc(t):
+    return html.escape(html.unescape(re.sub(r'<[^>]+>', '', t)), quote=False)
+
+
+def build_meta(arts):
+    from datetime import datetime, timezone
+    from email.utils import format_datetime
+    items = []
+    for d, _tag, _k, t, s, u in ESSAYS:
+        dt = datetime.strptime(d, '%b %d, %Y').replace(hour=9, tzinfo=timezone.utc)
+        items.append((dt, esc(t), u, esc(s)))
+    for a in arts:   # series pages carry no date of their own
+        items.append((None, f'#{a["no"]} {esc(a["title"])}', f'{SITE}blog/{a["slug"]}.html', esc(plain(a['hook']))))
+    rss = ''
+    for dt, t, u, s in items:
+        date = f'\n    <pubDate>{format_datetime(dt)}</pubDate>' if dt else ''
+        rss += (f'  <item>\n    <title>{t}</title>\n    <link>{u}</link>\n'
+                f'    <guid isPermaLink="true">{u}</guid>{date}\n    <description>{s}</description>\n  </item>\n')
+    (ROOT / 'feed.xml').write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">\n<channel>\n'
+        f'  <title>SwapnaLoka Blog · Swapnil Sapre</title>\n  <link>{SITE}blog.html</link>\n'
+        f'  <atom:link href="{SITE}feed.xml" rel="self" type="application/rss+xml"/>\n'
+        f'  <description>The Swapnaloka newsletter essays and the engineering series {SERIES}.</description>\n'
+        f'  <language>en</language>\n{rss}</channel>\n</rss>\n', encoding='utf-8')
+    pages = ['', 'silicon.html', 'advisory.html', 'ventures.html', 'writing.html', 'blog.html', 'music.html']
+    pages += [f'blog/{a["slug"]}.html' for a in arts]
+    urls = ''.join(f'  <url><loc>{SITE}{p}</loc></url>\n' for p in pages)
+    (ROOT / 'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n'
+                                      f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{urls}</urlset>\n', encoding='utf-8')
+    (ROOT / 'robots.txt').write_text(f'User-agent: *\nAllow: /\nDisallow: /blog_src/\nDisallow: /tools/\n\nSitemap: {SITE}sitemap.xml\n',
+                                     encoding='utf-8')
+    print(f'built feed.xml ({len(items)} items), sitemap.xml ({len(pages)} urls), robots.txt')
 
 
 if __name__ == '__main__':
@@ -356,4 +381,6 @@ if __name__ == '__main__':
         sync_sources(src)
     else:
         print(f'{src} not found: building from existing {BLOG_SRC}')
-    build_index(build_articles())
+    arts = build_articles()
+    build_index(arts)
+    build_meta(arts)

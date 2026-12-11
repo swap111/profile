@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /blog_src/
+Disallow: /tools/
+
+Sitemap: https://swapnaloka.online/sitemap.xml
