@@ -456,7 +456,7 @@ def build_meta(arts, essay_list):
     urls = ''.join(f'  <url><loc>{SITE}{p}</loc></url>\n' for p in pages)
     (ROOT / 'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n'
                                       f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{urls}</urlset>\n', encoding='utf-8')
-    (ROOT / 'robots.txt').write_text(f'User-agent: *\nAllow: /\nDisallow: /blog_src/\nDisallow: /tools/\n\nSitemap: {SITE}sitemap.xml\n',
+    (ROOT / 'robots.txt').write_text(f'User-agent: *\nAllow: /\nDisallow: /blog_src/\nDisallow: /essays_src/\nDisallow: /tools/\n\nSitemap: {SITE}sitemap.xml\n',
                                      encoding='utf-8')
     print(f'built feed.xml ({len(items)} items), sitemap.xml ({len(pages)} urls), robots.txt')
 
