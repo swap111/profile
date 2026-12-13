@@ -94,7 +94,7 @@ CAREER = [
 ]
 
 BOOKS = [
-    ("Nuts and Bolts of Open Hardware", "Technology, 2012 (ISBN 9781300339861)"),
+    ("Nuts and Bolts of Open Hardware", "Technology, 2012 (ISBN 9781300036791)"),
     ("Python — a Kid's and Hardware Engineer's Perspective", "Technology, 2012 (ISBN 9781300339403)"),
     ("Understanding Indian Music through Rhythms", "Music course book, 2016 (ISBN 9781365588259)"),
     ("Noorana · Chuski · Agnipath ke Baais · Jo Mar Na Saka", "Hindi poetry with wife Subhavana, as \"Noorana\" (forthcoming)"),
