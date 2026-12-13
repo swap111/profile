@@ -572,3 +572,5 @@ blockquote {
 :root[data-theme="dark"] .noorana { background: var(--bg-tint); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .noorana { background: var(--bg-tint); } }
 @media (max-width: 760px) { .noorana { padding: 1.4rem 1rem 1rem; } }
+.shelf--3 { grid-template-columns: repeat(3, 1fr); max-width: 720px; }
+@media (max-width: 760px) { .shelf--3 { grid-template-columns: repeat(2, 1fr); } }

@@ -97,7 +97,7 @@ BOOKS = [
     ("Nuts and Bolts of Open Hardware", "Technology, 2012 (ISBN 9781300339861)"),
     ("Python — a Kid's and Hardware Engineer's Perspective", "Technology, 2012 (ISBN 9781300339403)"),
     ("Understanding Indian Music through Rhythms", "Music course book, 2016 (ISBN 9781365588259)"),
-    ("Noorana", "Hindi poetry, 2012; new with wife Subhavana: Chuski, Agnipath ke Baais, Jo Mar Na Saka"),
+    ("Noorana · Chuski · Agnipath ke Baais · Jo Mar Na Saka", "Hindi poetry with wife Subhavana, as \"Noorana\" (forthcoming)"),
 ]
 ARTICLES = [
     "Mungi Udali Akashi: When the Small Transcends the Infinite (LinkedIn, Nov 2026)",
