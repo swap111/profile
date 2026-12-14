@@ -135,7 +135,7 @@ REPERTOIRE = ("Ghazal & Nazm · Khayal, Dhrupad, Prabandh · Carnatic kritis (Th
 INTERESTS = [
     ("Dharma & the saints", "scriptures and poet-saints, from Sant Muktabai to Purandaradasa"),
     ("Jyotish", "Vedic astrology: grahas, nakshatras, panchang"),
-    ("Desi sports", "Kho Kho and Kabaddi"),
+    ("Desi sports", "Kho Kho, Kabaddi and Mallakhamb"),
     ("Solo travel", "mountains, villages, riverbeds, temples and folk rhythms"),
     ("Nada Yoga & wellness", "sound as meditation; holistic education"),
     ("Tinkering", "FPGA boards, RISC-V cores, Python, teaching kids to build"),
@@ -281,7 +281,7 @@ def build_docx(path):
     for para in POETRY:
         p = doc.add_paragraph(); run(p, para, color=SOFT)
 
-    heading("Music & arts")
+    heading("Music, arts & sports")
     for para in MUSIC:
         p = doc.add_paragraph(); run(p, para, color=SOFT)
     p = doc.add_paragraph(); run(p, "Repertoire: ", bold=True); run(p, REPERTOIRE, color=SOFT)
@@ -437,7 +437,7 @@ def build_pdf(path):
     story += section("Hindi poetry · Noor")
     story += [Paragraph(x, body) for x in POETRY]
 
-    story += section("Music & arts")
+    story += section("Music, arts & sports")
     story += [Paragraph(x, body) for x in MUSIC]
     story.append(Paragraph(f"<font name='{BB}' color='#{INK}'>Repertoire:</font> {REPERTOIRE}", body))
 

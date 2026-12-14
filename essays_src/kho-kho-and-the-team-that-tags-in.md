@@ -9,7 +9,7 @@ Before I knew anything about engineering teams, I knew small-town playgrounds. P
 
 I grew up across Jabalpur, Tikamgarh, Panna, Katni and Chhindwara, and in every town the details changed: the dialect, the food, the festivals. These two games did not. They were the common language of every ground I played on. I still love them, and the older I get and the more teams I lead, the more I think they were my first lessons in how a team actually works.
 
-This sits among my music essays for a reason. Both games are rhythm made physical. Kabaddi runs on breath. Kho Kho runs on timing. A good team moves like a good ensemble.
+This sits among my music, arts and sports essays for a reason. Both games are rhythm made physical. Kabaddi runs on breath. Kho Kho runs on timing. A good team moves like a good ensemble.
 
 ## The handoff is the whole game
 

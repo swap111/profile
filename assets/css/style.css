@@ -449,7 +449,7 @@ blockquote {
 
 /* menu: one line on wide screens, hamburger below 1040px */
 .nav__menu a { white-space: nowrap; }
-@media (max-width: 1040px) {
+@media (max-width: 1140px) {
   .nav__toggle { display: block; }
   .nav__menu {
     position: absolute; top: 64px; left: 0; right: 0; flex-direction: column; align-items: stretch; gap: 0;
@@ -574,3 +574,15 @@ blockquote {
 @media (max-width: 760px) { .noorana { padding: 1.4rem 1rem 1rem; } }
 .shelf--3 { grid-template-columns: repeat(3, 1fr); max-width: 720px; }
 @media (max-width: 760px) { .shelf--3 { grid-template-columns: repeat(2, 1fr); } }
+
+/* sports (music page) */
+.hobbies--4 { grid-template-columns: repeat(4, 1fr); }
+.sports .hobby__icon { background: var(--bg); }
+.sportreads { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; margin: 1rem 0 1.6rem; }
+.sportreads a { display: block; text-decoration: none; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--saffron); border-radius: var(--radius); padding: 1rem 1.2rem; color: var(--ink); transition: transform .2s; }
+.sportreads a:hover { transform: translateY(-2px); }
+.sportreads b { display: block; font-family: Fraunces, Georgia, serif; font-size: 1.05rem; margin-bottom: .25rem; }
+.sportreads span { color: var(--ink-soft); font-size: .92rem; }
+.article__art--sport { background: linear-gradient(135deg, #2e7d6b, #d9732b); }
+@media (max-width: 960px) { .hobbies--4 { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 640px) { .hobbies--4, .sportreads { grid-template-columns: 1fr; } }

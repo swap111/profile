@@ -66,7 +66,7 @@ tools/build_blog.py     builds blog.html + blog/*.html (copies menu/footer from 
 tools/render_blog_figs.js  draws the Mermaid diagrams in blog_src/ as SVGs
 ```
 
-Every page shares the same top menu (Home · Silicon & Systems · Advisory · Ventures · Writing & Poetry · Blog · Music & Arts · Connect), with the current page highlighted, and the same footer. The pages are plain HTML, so edit each file directly.
+Every page shares the same top menu (Home · Silicon & Systems · Advisory · Ventures · Writing & Poetry · Blog · Music, Arts & Sports · Connect), with the current page highlighted, and the same footer. The pages are plain HTML, so edit each file directly.
 
 ### Preview locally
 

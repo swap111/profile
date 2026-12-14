@@ -29,7 +29,7 @@ MAX_NO = 41
 # ---------------------------------------------------------------- essays (hosted in full; essays_src/*.md)
 ESSAY_SRC = ROOT / 'essays_src'
 NEW_ESSAY_DATE = '2026-12-11'          # date shown for essays first published on this site
-THEMES = [('silicon', 'Silicon & systems'), ('wisdom', 'Wisdom'), ('music', 'Music & arts'), ('mentoring', 'Mentoring & life')]
+THEMES = [('silicon', 'Silicon & systems'), ('wisdom', 'Wisdom'), ('music', 'Music, arts & sports'), ('mentoring', 'Mentoring & life')]
 # card art: (css variant, text)
 ESSAY_ART = {
     'safe-ota-rollback': ('ota', '&#x21bb; OTA'),
@@ -46,7 +46,7 @@ ESSAY_ART = {
     'mridangam-beginners-mind': ('dharma', '<span lang="hi">त&nbsp;कि&nbsp;ट</span>'),
     'laya-and-latency': ('ai', 'Laya&nbsp;·&nbsp;Clock'),
     'two-lines-of-a-ghazal': ('music', '<span lang="hi">नूर</span>'),
-    'kho-kho-and-the-team-that-tags-in': ('dharma', '<span lang="hi">खो!</span>'),
+    'kho-kho-and-the-team-that-tags-in': ('sport', '<span lang="hi">खो!</span>'),
     'chip-is-half-a-product': ('ip', 'Chip&nbsp;&#x2192;&nbsp;System'),
     'every-microwatt-is-a-decision': ('ota', '&#xB5;W'),
     'bring-up-week': ('sdk', 'boot&gt;_'),
@@ -57,6 +57,9 @@ ESSAY_ART = {
     'idea-to-market-ready': ('mentor', 'Idea&nbsp;&#x2192;&nbsp;Product'),
     'skilling-for-the-real-world': ('ota', 'Lab&nbsp;&#x2192;&nbsp;Floor'),
     'karma-yoga-for-engineers': ('dharma', '<span lang="sa">कर्म</span>'),
+    'the-raiders-breath': ('sport', '<span lang="hi">कबड्डी</span>'),
+    'mallakhamb-and-the-pole': ('sport', '<span lang="hi">मल्लखंब</span>'),
+    'from-village-ground-to-league': ('sport', 'Ground&nbsp;&#x2192;&nbsp;League'),
 }
 
 
@@ -376,7 +379,7 @@ def build_index(arts, essay_list):
   <div class="wrap">
     <p class="pagehead__crumb"><a href="index.html">SwapnaLoka</a> <span aria-hidden="true">/</span> Blog</p>
     <h1>The Swapnaloka · Blog</h1>
-    <p class="pagehead__lead">{len(essay_list)} essays on chips and systems, music, wisdom and mentoring, and the full engineering series <em>{SERIES}</em>: {len(arts)} long-form articles on bringing up silicon, with diagrams. All of it here in full.</p>
+    <p class="pagehead__lead">{len(essay_list)} essays on chips and systems, music and sport, wisdom and mentoring, and the full engineering series <em>{SERIES}</em>: {len(arts)} long-form articles on bringing up silicon, with diagrams. All of it here in full.</p>
     <p class="pagehead__cta"><a class="btn" href="#essays">Read the essays</a> <a class="btn btn--ghost" href="#series">Read the series</a> <a class="btn btn--ghost" href="{NEWSLETTER_URL}" target="_blank" rel="noopener">Subscribe on LinkedIn</a></p>
   </div>
 </section>
@@ -385,7 +388,7 @@ def build_index(arts, essay_list):
   <div class="wrap">
     <p class="eyebrow">Essays · {len(essay_list)}</p>
     <h2>Essays on silicon, rhythm and wisdom</h2>
-    <p class="section__lead">Edge AI, silicon strategy and engineering leadership, side by side with tabla and Mridangam, the ghazal, Dharma and the verses of the saints. Essays marked <em>Newsletter</em> first appeared in The Swapnaloka on LinkedIn.</p>
+    <p class="section__lead">Edge AI, silicon strategy and engineering leadership, side by side with tabla and Mridangam, the ghazal, Kho Kho and Kabaddi, Dharma and the verses of the saints. Essays marked <em>Newsletter</em> first appeared in The Swapnaloka on LinkedIn.</p>
     <div class="vfilter vfilter--light" role="group" aria-label="Filter essays by theme">{echips}</div>
     <div class="articles">
 {essays}
@@ -420,7 +423,7 @@ def build_index(arts, essay_list):
   </div>
 </section>'''
     page(ROOT / 'blog.html', 'Blog · SwapnaLoka · Swapnil Sapre',
-         f'{len(essay_list)} essays on silicon, music, wisdom and mentoring, and the {len(arts)}-article engineering series {SERIES} by Swapnil Sapre.',
+         f'{len(essay_list)} essays on silicon, music and sport, wisdom and mentoring, and the {len(arts)}-article engineering series {SERIES} by Swapnil Sapre.',
          body, prefix='', current='blog.html',
          extra_head=f'<link rel="alternate" type="application/rss+xml" title="SwapnaLoka Blog" href="{SITE}feed.xml">\n')
     print('built blog.html')
